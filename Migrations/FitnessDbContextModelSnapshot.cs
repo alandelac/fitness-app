@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201212937_InitialCreate";
+    public override string LastMigrationId => "20261201222017_NamelessMaterialItems";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -35,10 +35,8 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("EquipmentTypeId")
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(150)
-                    .HasColumnType("TEXT");
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("WeightUnit")
                     .HasMaxLength(20)
@@ -49,8 +47,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("EquipmentTypeId", "Name")
-                    .IsUnique();
+                b.HasIndex("EquipmentTypeId");
 
                 b.ToTable("EquipmentItems", t =>
                     {
@@ -68,15 +65,6 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
-                b.Property<string>("Category")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("TEXT");
-
-                b.Property<string>("Description")
-                    .HasMaxLength(500)
-                    .HasColumnType("TEXT");
-
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(100)
@@ -88,10 +76,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Name")
                     .IsUnique();
 
-                b.ToTable("EquipmentTypes", t =>
-                    {
-                        t.HasCheckConstraint("CK_EquipmentType_Category", "\"Category\" IN ('Weight', 'ResistanceBand', 'Mat', 'Balance', 'Other')");
-                    });
+                b.ToTable("EquipmentTypes");
             });
 
         modelBuilder.Entity("FitnessApp.Models.Exercise", b =>

@@ -13,16 +13,17 @@ A cross-platform fitness application hosted by the repository owner.
 
 The application uses EF Core with SQLite. The initial schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises have one muscle group and a 1-5 like rating; equipment requirements are reusable across exercises. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration.
 
-The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment.
+The Materials page lets users create named material types, then add individual unnamed items under those types. Items can include optional weight/unit or color details; duplicate variations can represent separate inventory items. Removing an item is a logical deletion, so existing workout history remains associated with the original item.
 
-Install the EF command-line tool if needed and apply the schema:
+The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment. On startup, the app automatically applies pending EF Core migrations before serving requests. The configured database must be writable; startup fails if a migration cannot be applied.
+
+Install the EF command-line tool if needed to manage migrations:
 
 ```sh
 dotnet tool install --global dotnet-ef --version 11.0.0
-dotnet ef database update
 ```
 
-For later model changes, add a migration with `dotnet ef migrations add <MigrationName>` and apply it with `dotnet ef database update`.
+For later model changes, create a migration with `dotnet ef migrations add <MigrationName>`. Pending migrations are applied automatically at app startup; to apply them manually, run `dotnet ef database update`.
 
 Run the schema tests with coverage for the database context and domain model using `dotnet test FitnessApp.Tests/FitnessApp.Tests.csproj --settings FitnessApp.Tests/coverlet.runsettings --collect:"XPlat Code Coverage"`.
 

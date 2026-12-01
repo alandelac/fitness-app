@@ -5,6 +5,7 @@
 - Read the relevant GitHub issue and inspect the existing code and documentation first.
 - Ask clarifying questions before starting work when requirements, acceptance criteria, architecture, or expected behavior are ambiguous.
 - Before implementation, create or update `issues/Issue-<number>-<very-short-title>/plan.md` for the issue. Use a concise, descriptive title in the folder name. Include the goal, scope, decisions, implementation steps, risks, and validation criteria. The `issues/` directory is gitignored, so plans are local working documents and must not be committed.
+- After creating or updating the plan, present it to the user and stop. Do not begin implementation or make code changes until the user has reviewed and explicitly approved the plan. If the user requests changes, revise the plan and wait for approval again.
 - Explain significant coding and architectural decisions as the work proceeds so the implementation is understandable.
 
 ## Technology
@@ -28,7 +29,7 @@
 
 ## Git and GitHub workflow
 
-- Work each issue on `feature/<issue>` or `fix/<issue>` (for example, `feature/12`).
+- Work each issue on `feature/<issue>-<2-3-word-description>` or `fix/<issue>-<2-3-word-description>` (for example, `feature/4-exercise-database`). Use a short, descriptive kebab-case suffix after the issue number.
 - Before merging, finish and validate the work on the feature branch.
 - Merge the work into `dev`; never merge feature work directly into `main`.
 - Keep `main` stable and leave manual promotion from `dev` to `main` to the repository owner.

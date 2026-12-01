@@ -28,3 +28,8 @@ coverage/
 # ASP.NET Core
 appsettings.*.json.user
 secrets.json
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal

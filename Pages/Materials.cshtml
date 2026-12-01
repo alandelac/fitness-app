@@ -1,0 +1,245 @@
+@page
+@model MaterialsModel
+@using FitnessApp.Models
+@{
+    ViewData["Title"] = "Materials";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">Materials</h1>
+        <p class="text-muted mb-0">Manage equipment types and the items available for your workouts.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#typeEditorModal">
+            Add material type
+        </button>
+        <button type="button"
+                class="btn btn-primary"
+                data-bs-toggle="modal"
+                data-bs-target="#materialEditorModal"
+                data-mode="add"
+                disabled="@(Model.EquipmentTypes.Count == 0)">
+            Add material
+        </button>
+    </div>
+</div>
+
+@if (Model.TypeCreated)
+{
+    <div class="alert alert-success" role="status">Material type created. You can now add materials under it.</div>
+}
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-sm-8 col-md-6">
+        <label for="materialSearch" class="visually-hidden">Search materials</label>
+        <input id="materialSearch" name="search" value="@Model.Search" class="form-control" placeholder="Search material types or colors" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">Search</button>
+        @if (Model.Search is not null)
+        {
+            <a asp-page="/Materials" class="btn btn-link">Clear</a>
+        }
+    </div>
+    <input type="hidden" name="sort" value="@Model.SortOrder" />
+</form>
+
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th scope="col">
+                    <a class="link-body-emphasis" asp-page="/Materials" asp-route-search="@Model.Search" asp-route-sort="@(Model.SortOrder == "name" ? "name_desc" : "name")">
+                        Material
+                        <span aria-hidden="true">@(Model.SortOrder == "name" ? "↑" : "↓")</span>
+                    </a>
+                </th>
+                <th scope="col">Details</th>
+                <th scope="col" class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Items.Count == 0)
+            {
+                <tr>
+                    <td colspan="3" class="text-center text-muted py-4">
+                        @(Model.Search is null ? "No materials available yet. Create a material type, then add a material." : "No materials match your search.")
+                    </td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var item in Model.Items)
+                {
+                    var weightValue = item.WeightValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                    var weightUnit = item.WeightUnit is null ? "" : ((int)item.WeightUnit.Value).ToString();
+                    <tr>
+                        <td>@item.EquipmentType.Name</td>
+                        <td>
+                            @if (item.WeightValue.HasValue)
+                            {
+                                <span>@item.WeightValue.Value.ToString("0.##") @item.WeightUnit</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.BandColor))
+                            {
+                                <span>@(item.WeightValue.HasValue ? " · " : "")@item.BandColor</span>
+                            }
+                            @if (!item.WeightValue.HasValue && string.IsNullOrWhiteSpace(item.BandColor))
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#materialEditorModal"
+                                    data-mode="edit"
+                                    data-item-id="@item.Id"
+                                    data-type-id="@item.EquipmentTypeId"
+                                    data-weight="@weightValue"
+                                    data-weight-unit="@weightUnit"
+                                    data-band-color="@item.BandColor">
+                                Edit
+                            </button>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="modal fade" id="materialEditorModal" tabindex="-1" aria-labelledby="materialEditorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable material-modal-dialog">
+        <div class="modal-content material-modal-content">
+            <form id="materialEditorForm" method="post" asp-page-handler="Save">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="materialEditorTitle">@(Model.Input.Id.HasValue ? "Edit material" : "Add material")</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body material-modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <input type="hidden" asp-for="Input.Id" />
+                    <input type="hidden" name="search" value="@Model.Search" />
+                    <input type="hidden" name="sort" value="@Model.SortOrder" />
+
+                    <div class="mb-3">
+                        <label asp-for="Input.EquipmentTypeId" class="form-label">Material type</label>
+                        <select asp-for="Input.EquipmentTypeId" class="form-select" required>
+                            <option value="">Select a type</option>
+                            @foreach (var type in Model.EquipmentTypes)
+                            {
+                                <option value="@type.Id">@type.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.EquipmentTypeId" class="text-danger"></span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label asp-for="Input.WeightValue" class="form-label">Weight (optional)</label>
+                            <input asp-for="Input.WeightValue" class="form-control" type="number" min="0" step="0.01" />
+                            <span asp-validation-for="Input.WeightValue" class="text-danger"></span>
+                        </div>
+                        <div class="col-sm-6">
+                            <label asp-for="Input.WeightUnit" class="form-label">Weight unit</label>
+                            <select asp-for="Input.WeightUnit" class="form-select">
+                                <option value="">No unit</option>
+                                @foreach (var unit in Enum.GetValues<WeightUnit>())
+                                {
+                                    <option value="@((int)unit)">@unit</option>
+                                }
+                            </select>
+                            <span asp-validation-for="Input.WeightUnit" class="text-danger"></span>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label asp-for="Input.BandColor" class="form-label">Color (optional)</label>
+                        <input asp-for="Input.BandColor" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="Input.BandColor" class="text-danger"></span>
+                    </div>
+                </div>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="materialEditorForm" class="btn btn-primary">Save material</button>
+                <form method="post" asp-page-handler="Delete" id="deleteMaterialForm" onsubmit="return confirm('Delete this material from the active inventory? Its workout history will be kept.');">
+                    <input type="hidden" name="id" id="deleteItemId" value="@Model.Input.Id" />
+                    <input type="hidden" name="search" value="@Model.Search" />
+                    <input type="hidden" name="sort" value="@Model.SortOrder" />
+                    <button type="submit" id="deleteMaterialButton" class="btn btn-danger @(Model.Input.Id.HasValue ? "" : "d-none")">Delete material</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="typeEditorModal" tabindex="-1" aria-labelledby="typeEditorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable material-modal-dialog">
+        <div class="modal-content material-modal-content">
+            <form method="post" asp-page-handler="CreateType">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="typeEditorTitle">Add material type</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body material-modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <input type="hidden" name="search" value="@Model.Search" />
+                    <input type="hidden" name="sort" value="@Model.SortOrder" />
+                    <div>
+                        <label asp-for="TypeInput.Name" class="form-label">Material type name</label>
+                        <input asp-for="TypeInput.Name" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="TypeInput.Name" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save material type</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const modalElement = document.getElementById("materialEditorModal");
+            const editorForm = document.getElementById("materialEditorForm");
+            const typeSelect = document.getElementById("Input_EquipmentTypeId");
+            const deleteButton = document.getElementById("deleteMaterialButton");
+            const deleteItemId = document.getElementById("deleteItemId");
+
+            modalElement.addEventListener("show.bs.modal", event => {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const isEdit = trigger.dataset.mode === "edit";
+                editorForm.reset();
+                document.getElementById("Input_Id").value = isEdit ? trigger.dataset.itemId : "";
+                typeSelect.value = isEdit ? trigger.dataset.typeId : "";
+                document.getElementById("Input_WeightValue").value = isEdit ? trigger.dataset.weight : "";
+                document.getElementById("Input_WeightUnit").value = isEdit ? trigger.dataset.weightUnit : "";
+                document.getElementById("Input_BandColor").value = isEdit ? trigger.dataset.bandColor : "";
+                document.getElementById("materialEditorTitle").textContent = isEdit ? "Edit material" : "Add material";
+                deleteItemId.value = isEdit ? trigger.dataset.itemId : "";
+                deleteButton.classList.toggle("d-none", !isEdit);
+            });
+
+            @if (Model.ShowEditor)
+            {
+                <text>
+                    new bootstrap.Modal(modalElement).show();
+                </text>
+            }
+            @if (Model.ShowTypeEditor)
+            {
+                <text>
+                    new bootstrap.Modal(document.getElementById("typeEditorModal")).show();
+                </text>
+            }
+        })();
+    </script>
+}
