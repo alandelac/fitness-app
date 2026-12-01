@@ -35,6 +35,10 @@
 - Keep `main` stable and leave manual promotion from `dev` to `main` to the repository owner.
 - Reference the relevant GitHub issue in commits and pull requests.
 - Use clear commit messages that describe the behavior changed.
+- At the end of work on an issue, create `validation.md` in the same local `issues/Issue-<number>-<short-title>/` folder as `plan.md`. Include two sections:
+  - **Agent-validated:** list checks the agent actually performed and passed, each as a checked Markdown checkbox (`[x]`). Do not claim checks that were not run or did not pass.
+  - **Recommended user validation:** list relevant optional checks for the user, such as running the app and interacting with the changed functionality, each as an unchecked Markdown checkbox (`[ ]`).
+- Close the issue and merge its work into `dev` only after the user indicates their optional validation is complete (including by checking off their recommended items) or directly orders the agent to close and merge. Creating `validation.md` or completing agent checks alone is not authorization to close or merge.
 
 ## Documentation
 
