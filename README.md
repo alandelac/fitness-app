@@ -9,6 +9,23 @@ A cross-platform fitness application hosted by the repository owner.
 - Docker deployment for Raspberry Pi OS, Debian, and Windows 11 development, with a recommended copyable `docker-compose.yaml`
 - Tests with at least 80% code coverage
 
+## Database
+
+The application uses EF Core with SQLite. The initial schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises have one muscle group and a 1-5 like rating; equipment requirements are reusable across exercises. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration.
+
+The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment.
+
+Install the EF command-line tool if needed and apply the schema:
+
+```sh
+dotnet tool install --global dotnet-ef --version 11.0.0
+dotnet ef database update
+```
+
+For later model changes, add a migration with `dotnet ef migrations add <MigrationName>` and apply it with `dotnet ef database update`.
+
+Run the schema tests with coverage for the database context and domain model using `dotnet test FitnessApp.Tests/FitnessApp.Tests.csproj --settings FitnessApp.Tests/coverlet.runsettings --collect:"XPlat Code Coverage"`.
+
 ## Contributing and agent workflow
 
 Implementation work for repository issues is tracked in GitHub. Before code changes begin, keep a local plan at `issues/Issue-<number>-<very-short-title>/plan.md`. The entire `issues/` directory is gitignored, so these plans are not committed.

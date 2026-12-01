@@ -1,0 +1,171 @@
+using FitnessApp.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace FitnessApp.Data;
+
+public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbContext(options)
+{
+    public DbSet<MuscleGroup> MuscleGroups => Set<MuscleGroup>();
+
+    public DbSet<Exercise> Exercises => Set<Exercise>();
+
+    public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
+
+    public DbSet<EquipmentItem> EquipmentItems => Set<EquipmentItem>();
+
+    public DbSet<WorkoutSession> WorkoutSessions => Set<WorkoutSession>();
+
+    public DbSet<ExerciseLog> ExerciseLogs => Set<ExerciseLog>();
+
+    public DbSet<ExerciseSet> ExerciseSets => Set<ExerciseSet>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<MuscleGroup>(entity =>
+        {
+            entity.Property(group => group.Name)
+                .HasMaxLength(100)
+                .UseCollation("NOCASE")
+                .IsRequired();
+            entity.Property(group => group.Description).HasMaxLength(500);
+            entity.HasIndex(group => group.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<Exercise>(entity =>
+        {
+            entity.Property(exercise => exercise.Name)
+                .HasMaxLength(150)
+                .IsRequired();
+            entity.Property(exercise => exercise.Description).HasMaxLength(1000);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_Exercise_LikeRating",
+                "\"LikeRating\" BETWEEN 1 AND 5"));
+            entity.HasIndex(exercise => new { exercise.MuscleGroupId, exercise.Name });
+            entity.HasOne(exercise => exercise.MuscleGroup)
+                .WithMany(group => group.Exercises)
+                .HasForeignKey(exercise => exercise.MuscleGroupId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EquipmentType>(entity =>
+        {
+            entity.Property(type => type.Name)
+                .HasMaxLength(100)
+                .UseCollation("NOCASE")
+                .IsRequired();
+            entity.Property(type => type.Category).HasConversion<string>().HasMaxLength(30);
+            entity.Property(type => type.Description).HasMaxLength(500);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_EquipmentType_Category",
+                "\"Category\" IN ('Weight', 'ResistanceBand', 'Mat', 'Balance', 'Other')"));
+            entity.HasIndex(type => type.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<EquipmentItem>(entity =>
+        {
+            entity.Property(item => item.Name).HasMaxLength(150).IsRequired();
+            entity.Property(item => item.WeightUnit).HasConversion<string>().HasMaxLength(20);
+            entity.Property(item => item.BandColor).HasMaxLength(50);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_EquipmentItem_Weight",
+                    "\"WeightValue\" IS NULL OR \"WeightValue\" >= 0");
+                table.HasCheckConstraint(
+                    "CK_EquipmentItem_WeightUnitPair",
+                    "(\"WeightValue\" IS NULL AND \"WeightUnit\" IS NULL) OR " +
+                    "(\"WeightValue\" IS NOT NULL AND \"WeightUnit\" IS NOT NULL)");
+                table.HasCheckConstraint(
+                    "CK_EquipmentItem_WeightUnit",
+                    "\"WeightUnit\" IS NULL OR \"WeightUnit\" IN ('Kilograms', 'Pounds')");
+            });
+            entity.HasIndex(item => new { item.EquipmentTypeId, item.Name }).IsUnique();
+            entity.HasOne(item => item.EquipmentType)
+                .WithMany(type => type.Items)
+                .HasForeignKey(item => item.EquipmentTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExerciseEquipment>(entity =>
+        {
+            entity.HasKey(link => new { link.ExerciseId, link.EquipmentTypeId });
+            entity.HasOne(link => link.Exercise)
+                .WithMany(exercise => exercise.RequiredEquipment)
+                .HasForeignKey(link => link.ExerciseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.EquipmentType)
+                .WithMany(type => type.Exercises)
+                .HasForeignKey(link => link.EquipmentTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<WorkoutSession>(entity =>
+        {
+            entity.Property(session => session.Notes).HasMaxLength(2000);
+            entity.HasIndex(session => session.PerformedAtUtc);
+        });
+
+        modelBuilder.Entity<ExerciseLog>(entity =>
+        {
+            entity.Property(log => log.Notes).HasMaxLength(2000);
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_ExerciseLog_OrderInSession",
+                "\"OrderInSession\" >= 1"));
+            entity.HasIndex(log => new { log.WorkoutSessionId, log.OrderInSession }).IsUnique();
+            entity.HasIndex(log => new { log.ExerciseId, log.WorkoutSessionId });
+            entity.HasOne(log => log.WorkoutSession)
+                .WithMany(session => session.ExerciseLogs)
+                .HasForeignKey(log => log.WorkoutSessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(log => log.Exercise)
+                .WithMany(exercise => exercise.Logs)
+                .HasForeignKey(log => log.ExerciseId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExerciseSet>(entity =>
+        {
+            entity.Property(set => set.WeightUnit).HasConversion<string>().HasMaxLength(20);
+            entity.Property(set => set.Notes).HasMaxLength(1000);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_ExerciseSet_SetNumber", "\"SetNumber\" >= 1");
+                table.HasCheckConstraint("CK_ExerciseSet_Reps", "\"Reps\" IS NULL OR \"Reps\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_ExerciseSet_Weight",
+                    "\"WeightValue\" IS NULL OR \"WeightValue\" >= 0");
+                table.HasCheckConstraint(
+                    "CK_ExerciseSet_WeightUnitPair",
+                    "(\"WeightValue\" IS NULL AND \"WeightUnit\" IS NULL) OR " +
+                    "(\"WeightValue\" IS NOT NULL AND \"WeightUnit\" IS NOT NULL)");
+                table.HasCheckConstraint(
+                    "CK_ExerciseSet_WeightUnit",
+                    "\"WeightUnit\" IS NULL OR \"WeightUnit\" IN ('Kilograms', 'Pounds')");
+                table.HasCheckConstraint(
+                    "CK_ExerciseSet_Duration",
+                    "\"DurationSeconds\" IS NULL OR \"DurationSeconds\" > 0");
+                table.HasCheckConstraint(
+                    "CK_ExerciseSet_HasMetric",
+                    "\"Reps\" IS NOT NULL OR \"WeightValue\" IS NOT NULL OR \"DurationSeconds\" IS NOT NULL");
+            });
+            entity.HasIndex(set => new { set.ExerciseLogId, set.SetNumber }).IsUnique();
+            entity.HasOne(set => set.ExerciseLog)
+                .WithMany(log => log.Sets)
+                .HasForeignKey(set => set.ExerciseLogId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExerciseLogEquipment>(entity =>
+        {
+            entity.HasKey(link => new { link.ExerciseLogId, link.EquipmentItemId });
+            entity.HasOne(link => link.ExerciseLog)
+                .WithMany(log => log.EquipmentUsed)
+                .HasForeignKey(link => link.ExerciseLogId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(link => link.EquipmentItem)
+                .WithMany(item => item.ExerciseLogs)
+                .HasForeignKey(link => link.EquipmentItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}

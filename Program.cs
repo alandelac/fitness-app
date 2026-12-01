@@ -1,7 +1,12 @@
+using FitnessApp.Data;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorPages();
+builder.Services.AddDbContext<FitnessDbContext>(options =>
+    options.UseSqlite(builder.Configuration.GetConnectionString("FitnessDatabase")));
 
 var app = builder.Build();
 
