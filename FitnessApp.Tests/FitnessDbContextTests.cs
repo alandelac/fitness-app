@@ -14,16 +14,8 @@ public class FitnessDbContextTests
         using var context = CreateContext(connection);
 
         var muscleGroup = new MuscleGroup { Name = "Legs" };
-        var equipmentType = new EquipmentType
-        {
-            Name = "Dumbbell",
-            Category = EquipmentCategory.Weight
-        };
-        var bandType = new EquipmentType
-        {
-            Name = "Resistance band",
-            Category = EquipmentCategory.ResistanceBand
-        };
+        var equipmentType = new EquipmentType { Name = "Dumbbell" };
+        var bandType = new EquipmentType { Name = "Resistance band" };
         var exercise = new Exercise
         {
             Name = "Goblet squat",
@@ -35,14 +27,12 @@ public class FitnessDbContextTests
 
         var equipmentItem = new EquipmentItem
         {
-            Name = "10 lb dumbbell",
             EquipmentType = equipmentType,
             WeightValue = 10,
             WeightUnit = WeightUnit.Pounds
         };
         var resistanceBand = new EquipmentItem
         {
-            Name = "Purple band",
             EquipmentType = bandType,
             BandColor = "Purple"
         };
@@ -73,13 +63,18 @@ public class FitnessDbContextTests
             .Include(log => log.Sets)
             .Include(log => log.EquipmentUsed)
             .ThenInclude(usage => usage.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
             .Single();
 
         Assert.Equal("Legs", savedLog.Exercise.MuscleGroup.Name);
         Assert.Equal(12, savedLog.Sets.Single().Reps);
         Assert.Equal(WeightUnit.Pounds, savedLog.Sets.Single().WeightUnit);
-        Assert.Contains(savedLog.EquipmentUsed, usage => usage.EquipmentItem.Name == "10 lb dumbbell");
-        Assert.Contains(savedLog.EquipmentUsed, usage => usage.EquipmentItem.BandColor == "Purple");
+        Assert.Contains(savedLog.EquipmentUsed, usage =>
+            usage.EquipmentItem.EquipmentType.Name == "Dumbbell" &&
+            usage.EquipmentItem.WeightValue == 10);
+        Assert.Contains(savedLog.EquipmentUsed, usage =>
+            usage.EquipmentItem.EquipmentType.Name == "Resistance band" &&
+            usage.EquipmentItem.BandColor == "Purple");
     }
 
     [Fact]
@@ -106,17 +101,12 @@ public class FitnessDbContextTests
     {
         using var connection = CreateConnection();
         using var context = CreateContext(connection);
-        var equipmentType = new EquipmentType
-        {
-            Name = "Barbell",
-            Category = EquipmentCategory.Weight
-        };
+        var equipmentType = new EquipmentType { Name = "Barbell" };
         context.Add(equipmentType);
         context.SaveChanges();
 
         context.Add(new EquipmentItem
         {
-            Name = "Unspecified barbell",
             EquipmentTypeId = equipmentType.Id,
             WeightValue = 20
         });

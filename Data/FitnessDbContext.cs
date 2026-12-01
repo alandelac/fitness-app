@@ -53,17 +53,11 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 .HasMaxLength(100)
                 .UseCollation("NOCASE")
                 .IsRequired();
-            entity.Property(type => type.Category).HasConversion<string>().HasMaxLength(30);
-            entity.Property(type => type.Description).HasMaxLength(500);
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_EquipmentType_Category",
-                "\"Category\" IN ('Weight', 'ResistanceBand', 'Mat', 'Balance', 'Other')"));
             entity.HasIndex(type => type.Name).IsUnique();
         });
 
         modelBuilder.Entity<EquipmentItem>(entity =>
         {
-            entity.Property(item => item.Name).HasMaxLength(150).IsRequired();
             entity.Property(item => item.WeightUnit).HasConversion<string>().HasMaxLength(20);
             entity.Property(item => item.BandColor).HasMaxLength(50);
             entity.ToTable(table =>
@@ -79,7 +73,6 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                     "CK_EquipmentItem_WeightUnit",
                     "\"WeightUnit\" IS NULL OR \"WeightUnit\" IN ('Kilograms', 'Pounds')");
             });
-            entity.HasIndex(item => new { item.EquipmentTypeId, item.Name }).IsUnique();
             entity.HasOne(item => item.EquipmentType)
                 .WithMany(type => type.Items)
                 .HasForeignKey(item => item.EquipmentTypeId)

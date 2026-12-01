@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Remove="FitnessApp.Tests/**/*.cs" />
+    <Content Remove="FitnessApp.Tests/**" />
   </ItemGroup>
 
 </Project>
