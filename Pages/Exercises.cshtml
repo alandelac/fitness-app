@@ -1,0 +1,256 @@
+@page
+@model ExercisesModel
+@{
+    ViewData["Title"] = "Exercises";
+}
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">Exercises</h1>
+        <p class="text-muted mb-0">Manage your exercise catalog and planned targets.</p>
+    </div>
+    <button type="button"
+            class="btn btn-primary"
+            data-bs-toggle="modal"
+            data-bs-target="#exerciseEditorModal"
+            data-mode="add"
+            disabled="@(Model.FocusGroups.Count == 0)">
+        Add exercise
+    </button>
+</div>
+
+@if (Model.FocusGroups.Count == 0)
+{
+    <div class="alert alert-light border">
+        Create a focus group in <a asp-page="/Settings" asp-route-section="focus">Settings</a> before adding exercises.
+    </div>
+}
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-sm-8 col-md-6">
+        <label for="exerciseSearch" class="visually-hidden">Search exercises</label>
+        <input id="exerciseSearch" name="search" value="@Model.Search" class="form-control" placeholder="Search exercises, focus groups, or materials" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-primary">Search</button>
+        @if (Model.Search is not null)
+        {
+            <a asp-page="/Exercises" class="btn btn-link">Clear</a>
+        }
+    </div>
+    <input type="hidden" name="sort" value="@Model.SortOrder" />
+</form>
+
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th scope="col">
+                    <a class="link-body-emphasis" asp-page="/Exercises" asp-route-search="@Model.Search" asp-route-sort="@(Model.SortOrder == "name" ? "name_desc" : "name")">
+                        Exercise
+                        <span aria-hidden="true">@(Model.SortOrder == "name" ? "↑" : "↓")</span>
+                    </a>
+                </th>
+                <th scope="col">Focus group</th>
+                <th scope="col">Materials</th>
+                <th scope="col">Planned target</th>
+                <th scope="col">Times done</th>
+                <th scope="col">Last performed</th>
+                <th scope="col">Rating</th>
+                <th scope="col" class="text-end">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Items.Count == 0)
+            {
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        @(Model.Search is null ? "No exercises available yet. Add an exercise to start your catalog." : "No exercises match your search.")
+                    </td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var item in Model.Items)
+                {
+                    var targetValue = item.TargetReps ?? item.TargetDurationSeconds;
+                    <tr>
+                        <td>
+                            <strong>@item.Name</strong>
+                            @if (!string.IsNullOrWhiteSpace(item.Description))
+                            {
+                                <div class="small text-muted">@item.Description</div>
+                            }
+                        </td>
+                        <td>@item.FocusMuscleGroup.Name</td>
+                        <td>
+                            @if (item.RequiredEquipment.Count == 0)
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                            else
+                            {
+                                @string.Join(", ", item.RequiredEquipment
+                                    .Select(link => ExercisesModel.FormatEquipmentItem(link.EquipmentItem)))
+                            }
+                        </td>
+                        <td>@ExercisesModel.FormatTarget(item)</td>
+                        <td>@item.TotalTimesDone</td>
+                        <td>@(item.LastPerformedAtUtc?.ToLocalTime().ToString("d") ?? "—")</td>
+                        <td>@item.LikeRating/5</td>
+                        <td class="text-end text-nowrap">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#exerciseEditorModal"
+                                    data-mode="edit"
+                                    data-item-id="@item.Id"
+                                    data-name="@item.Name"
+                                    data-description="@item.Description"
+                                    data-focus-group-id="@item.FocusMuscleGroupId"
+                                    data-equipment-item-ids="@string.Join(",", item.RequiredEquipment.Select(link => link.EquipmentItemId))"
+                                    data-target-set-count="@item.TargetSetCount"
+                                    data-target-type="@(item.TargetDurationSeconds.HasValue ? "duration" : "reps")"
+                                    data-target-value="@targetValue"
+                                    data-rating="@item.LikeRating">
+                                Edit
+                            </button>
+                            <form method="post" asp-page-handler="Delete" class="d-inline"
+                                  onsubmit="return confirm('Remove this exercise from the active catalog? Workout history will be preserved.');">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="search" value="@Model.Search" />
+                                <input type="hidden" name="sort" value="@Model.SortOrder" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="modal fade" id="exerciseEditorModal" tabindex="-1" aria-labelledby="exerciseEditorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable material-modal-dialog">
+        <div class="modal-content material-modal-content">
+            <form id="exerciseEditorForm" method="post" asp-page-handler="Save">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="exerciseEditorTitle">@(Model.Input.Id.HasValue ? "Edit exercise" : "Add exercise")</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body material-modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <input type="hidden" asp-for="Input.Id" />
+                    <input type="hidden" name="search" value="@Model.Search" />
+                    <input type="hidden" name="sort" value="@Model.SortOrder" />
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Name" class="form-label">Exercise name</label>
+                        <input asp-for="Input.Name" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="Input.Name" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.Description" class="form-label">Description (optional)</label>
+                        <textarea asp-for="Input.Description" class="form-control" rows="3"></textarea>
+                        <span asp-validation-for="Input.Description" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.FocusMuscleGroupId" class="form-label">Focus group</label>
+                        <select asp-for="Input.FocusMuscleGroupId" class="form-select" required>
+                            <option value="">Select a focus group</option>
+                            @foreach (var group in Model.FocusGroups)
+                            {
+                                <option value="@group.Id">@group.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.FocusMuscleGroupId" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Input.EquipmentItemIds" class="form-label">Materials (optional)</label>
+                        <select asp-for="Input.EquipmentItemIds" class="form-select" multiple size="4">
+                            @foreach (var item in Model.EquipmentItems)
+                            {
+                                <option value="@item.Id">@ExercisesModel.FormatEquipmentItem(item)</option>
+                            }
+                        </select>
+                        <div class="form-text">Select none, one, or several active material items.</div>
+                        <span asp-validation-for="Input.EquipmentItemIds" class="text-danger"></span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label asp-for="Input.TargetSetCount" class="form-label">Sets</label>
+                            <input asp-for="Input.TargetSetCount" class="form-control" type="number" min="1" step="1" />
+                            <span asp-validation-for="Input.TargetSetCount" class="text-danger"></span>
+                        </div>
+                        <div class="col-sm-6">
+                            <label asp-for="Input.TargetType" class="form-label">Target type</label>
+                            <select asp-for="Input.TargetType" class="form-select">
+                                <option value="reps">Repetitions per set</option>
+                                <option value="duration">Duration per set</option>
+                            </select>
+                            <span asp-validation-for="Input.TargetType" class="text-danger"></span>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label asp-for="Input.TargetValue" class="form-label">Repetitions or duration (seconds)</label>
+                        <input asp-for="Input.TargetValue" class="form-control" type="number" min="1" step="1" />
+                        <div class="form-text">For duration, enter seconds: 50 for 50 seconds or 1,200 for 20 minutes.</div>
+                        <span asp-validation-for="Input.TargetValue" class="text-danger"></span>
+                    </div>
+                    <div class="mt-3">
+                        <label asp-for="Input.LikeRating" class="form-label">Rating</label>
+                        <select asp-for="Input.LikeRating" class="form-select">
+                            @for (var rating = 1; rating <= 5; rating++)
+                            {
+                                <option value="@rating">@rating/5</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.LikeRating" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save exercise</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const modalElement = document.getElementById("exerciseEditorModal");
+            const editorForm = document.getElementById("exerciseEditorForm");
+            const equipmentSelect = document.getElementById("Input_EquipmentItemIds");
+
+            modalElement.addEventListener("show.bs.modal", event => {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+
+                const isEdit = trigger.dataset.mode === "edit";
+                editorForm.reset();
+                document.getElementById("Input_Id").value = isEdit ? trigger.dataset.itemId : "";
+                document.getElementById("Input_Name").value = isEdit ? trigger.dataset.name : "";
+                document.getElementById("Input_Description").value = isEdit ? trigger.dataset.description : "";
+                document.getElementById("Input_FocusMuscleGroupId").value = isEdit ? trigger.dataset.focusGroupId : "";
+                document.getElementById("Input_TargetSetCount").value = isEdit ? trigger.dataset.targetSetCount : "";
+                document.getElementById("Input_TargetType").value = isEdit ? trigger.dataset.targetType : "reps";
+                document.getElementById("Input_TargetValue").value = isEdit ? trigger.dataset.targetValue : "";
+                document.getElementById("Input_LikeRating").value = isEdit ? trigger.dataset.rating : "3";
+
+                const selectedEquipmentItems = isEdit ? trigger.dataset.equipmentItemIds.split(",") : [];
+                Array.from(equipmentSelect.options).forEach(option => {
+                    option.selected = selectedEquipmentItems.includes(option.value);
+                });
+                document.getElementById("exerciseEditorTitle").textContent = isEdit ? "Edit exercise" : "Add exercise";
+            });
+
+            @if (Model.ShowEditor)
+            {
+                <text>new bootstrap.Modal(modalElement).show();</text>
+            }
+        })();
+    </script>
+}

@@ -1,0 +1,35 @@
+# Local issue plans
+/issues/
+
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio and VS Code
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test and coverage output
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+
+# NuGet
+*.nupkg
+*.snupkg
+.packages/
+
+# ASP.NET Core
+appsettings.*.json.user
+secrets.json
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal

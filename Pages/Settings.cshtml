@@ -1,0 +1,267 @@
+@page
+@model SettingsModel
+@{
+    ViewData["Title"] = "Settings";
+}
+
+<div class="mb-4">
+    <h1 class="mb-1">Settings</h1>
+    <p class="text-muted mb-0">Manage the muscle groups used to organize exercises.</p>
+</div>
+
+@if (Model.FocusGroupRestored)
+{
+    <div class="alert alert-success" role="status">The deleted focus group was restored under its original general group.</div>
+}
+
+<div class="row g-4">
+    <aside class="col-12 col-md-3 col-lg-2" aria-label="Settings navigation">
+        <nav class="nav nav-pills flex-md-column gap-1">
+            <a class="nav-link @(Model.Section == SettingsModel.GeneralSection ? "active" : "")"
+               asp-page="/Settings"
+               asp-route-section="@SettingsModel.GeneralSection"
+               aria-current="@(Model.Section == SettingsModel.GeneralSection ? "page" : null)">
+                General muscle groups
+            </a>
+            <a class="nav-link @(Model.Section == SettingsModel.FocusSection ? "active" : "")"
+               asp-page="/Settings"
+               asp-route-section="@SettingsModel.FocusSection"
+               aria-current="@(Model.Section == SettingsModel.FocusSection ? "page" : null)">
+                Focus groups
+            </a>
+        </nav>
+    </aside>
+
+    <section class="col-12 col-md-9 col-lg-10">
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+        @if (Model.Section == SettingsModel.GeneralSection)
+        {
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div>
+                    <h2 class="h3 mb-1">General muscle groups</h2>
+                    <p class="text-muted mb-0">Organize focus groups into broad categories.</p>
+                </div>
+                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#generalGroupEditor">
+                    Add general group
+                </button>
+            </div>
+
+            @if (Model.GeneralGroups.Count == 0)
+            {
+                <div class="alert alert-light border">No general muscle groups yet. Add one to start organizing focus groups.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col">General muscle group</th>
+                                <th scope="col">Focus groups</th>
+                                <th scope="col" class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var group in Model.GeneralGroups)
+                            {
+                                <tr>
+                                    <td>@group.Name</td>
+                                    <td>@group.FocusGroups.Count</td>
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#generalGroupEditor"
+                                                data-group-id="@group.Id"
+                                                data-group-name="@group.Name">
+                                            Edit
+                                        </button>
+                                        @if (group.FocusGroups.Count == 0)
+                                        {
+                                            <form method="post" asp-page-handler="DeleteGeneral" class="d-inline"
+                                                  onsubmit="return confirm('Delete this general muscle group?');">
+                                                <input type="hidden" name="id" value="@group.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                                    title="Associated focus groups, including removed groups retained for history, prevent deletion.">Delete</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                <div>
+                    <h2 class="h3 mb-1">Focus groups</h2>
+                    <p class="text-muted mb-0">Exercises are assigned to a focus group within a general group.</p>
+                </div>
+                <button type="button"
+                        class="btn btn-primary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#focusGroupEditor"
+                        disabled="@(Model.AvailableGeneralGroups.Count == 0)">
+                    Add focus group
+                </button>
+            </div>
+
+            @if (Model.AvailableGeneralGroups.Count == 0)
+            {
+                <div class="alert alert-light border">Create a general muscle group before adding focus groups.</div>
+            }
+            else if (Model.FocusGroups.Count == 0)
+            {
+                <div class="alert alert-light border">No focus groups yet. Add one to organize exercises.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col">Focus group</th>
+                                <th scope="col">General muscle group</th>
+                                <th scope="col" class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var group in Model.FocusGroups)
+                            {
+                                <tr>
+                                    <td>@group.Name</td>
+                                    <td>@group.MuscleGroup.Name</td>
+                                    <td class="text-end">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#focusGroupEditor"
+                                                data-group-id="@group.Id"
+                                                data-group-name="@group.Name"
+                                                data-general-group-id="@group.MuscleGroupId">
+                                            Edit
+                                        </button>
+                                        <form method="post" asp-page-handler="DeleteFocus" class="d-inline"
+                                              onsubmit="return confirm('Remove this focus group from active settings? Existing exercise history will be preserved.');">
+                                            <input type="hidden" name="id" value="@group.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </section>
+</div>
+
+<div class="modal fade" id="generalGroupEditor" tabindex="-1" aria-labelledby="generalGroupEditorTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" asp-page-handler="SaveGeneral">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="generalGroupEditorTitle">@(Model.GeneralInput.Id.HasValue ? "Edit general group" : "Add general group")</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <input type="hidden" asp-for="GeneralInput.Id" />
+                    <label asp-for="GeneralInput.Name" class="form-label">Name</label>
+                    <input asp-for="GeneralInput.Name" class="form-control" autocomplete="off" />
+                    <span asp-validation-for="GeneralInput.Name" class="text-danger"></span>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save general group</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="focusGroupEditor" tabindex="-1" aria-labelledby="focusGroupEditorTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" asp-page-handler="SaveFocus">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="focusGroupEditorTitle">@(Model.FocusInput.Id.HasValue ? "Edit focus group" : "Add focus group")</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <input type="hidden" asp-for="FocusInput.Id" />
+                    <div class="mb-3">
+                        <label asp-for="FocusInput.Name" class="form-label">Focus group name</label>
+                        <input asp-for="FocusInput.Name" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="FocusInput.Name" class="text-danger"></span>
+                    </div>
+                    <div>
+                        <label asp-for="FocusInput.MuscleGroupId" class="form-label">General muscle group</label>
+                        <select asp-for="FocusInput.MuscleGroupId" class="form-select" required>
+                            <option value="">Select a general group</option>
+                            @foreach (var group in Model.AvailableGeneralGroups)
+                            {
+                                <option value="@group.Id">@group.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="FocusInput.MuscleGroupId" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save focus group</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const generalModal = document.getElementById("generalGroupEditor");
+            const generalForm = generalModal.querySelector("form");
+            generalModal.addEventListener("show.bs.modal", event => {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+                generalForm.reset();
+                generalForm.querySelector("#GeneralInput_Id").value = trigger.dataset.groupId || "";
+                generalForm.querySelector("#GeneralInput_Name").value = trigger.dataset.groupName || "";
+                document.getElementById("generalGroupEditorTitle").textContent =
+                    trigger.dataset.groupId ? "Edit general group" : "Add general group";
+            });
+
+            const focusModal = document.getElementById("focusGroupEditor");
+            const focusForm = focusModal.querySelector("form");
+            focusModal.addEventListener("show.bs.modal", event => {
+                const trigger = event.relatedTarget;
+                if (!trigger) return;
+                focusForm.reset();
+                focusForm.querySelector("#FocusInput_Id").value = trigger.dataset.groupId || "";
+                focusForm.querySelector("#FocusInput_Name").value = trigger.dataset.groupName || "";
+                focusForm.querySelector("#FocusInput_MuscleGroupId").value = trigger.dataset.generalGroupId || "";
+                document.getElementById("focusGroupEditorTitle").textContent =
+                    trigger.dataset.groupId ? "Edit focus group" : "Add focus group";
+            });
+
+            @if (Model.ShowGeneralEditor)
+            {
+                <text>new bootstrap.Modal(generalModal).show();</text>
+            }
+            @if (Model.ShowFocusEditor)
+            {
+                <text>new bootstrap.Modal(focusModal).show();</text>
+            }
+        })();
+    </script>
+}
