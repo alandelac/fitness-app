@@ -13,7 +13,7 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
 
     public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
 
-    public IReadOnlyList<EquipmentType> EquipmentTypes { get; private set; } = [];
+    public IReadOnlyList<EquipmentItem> EquipmentItems { get; private set; } = [];
 
     public string? Search { get; private set; }
 
@@ -79,11 +79,12 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
             AddInputError("Input.FocusMuscleGroupId", "Choose an active focus group.");
         }
 
-        var equipmentTypeIds = Input.EquipmentTypeIds.Distinct().ToArray();
-        if (equipmentTypeIds.Length > 0 &&
-            await db.EquipmentTypes.CountAsync(type => equipmentTypeIds.Contains(type.Id)) != equipmentTypeIds.Length)
+        var equipmentItemIds = Input.EquipmentItemIds?.Distinct().ToArray() ?? [];
+        if (equipmentItemIds.Length > 0 &&
+            await db.EquipmentItems.CountAsync(item =>
+                !item.IsDeleted && equipmentItemIds.Contains(item.Id)) != equipmentItemIds.Length)
         {
-            AddInputError("Input.EquipmentTypeIds", "Choose valid materials.");
+            AddInputError("Input.EquipmentItemIds", "Choose valid active materials.");
         }
 
         Exercise? exercise = null;
@@ -113,19 +114,19 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
         exercise.TargetReps = targetType == "reps" ? Input.TargetValue : null;
         exercise.TargetDurationSeconds = targetType == "duration" ? Input.TargetValue : null;
 
-        var selectedEquipmentTypeIds = equipmentTypeIds.ToHashSet();
+        var selectedEquipmentItemIds = equipmentItemIds.ToHashSet();
         foreach (var link in exercise.RequiredEquipment
-                     .Where(link => !selectedEquipmentTypeIds.Contains(link.EquipmentTypeId))
+                     .Where(link => !selectedEquipmentItemIds.Contains(link.EquipmentItemId))
                      .ToArray())
         {
             exercise.RequiredEquipment.Remove(link);
         }
 
-        foreach (var equipmentTypeId in equipmentTypeIds)
+        foreach (var equipmentItemId in equipmentItemIds)
         {
-            if (!exercise.RequiredEquipment.Any(link => link.EquipmentTypeId == equipmentTypeId))
+            if (!exercise.RequiredEquipment.Any(link => link.EquipmentItemId == equipmentItemId))
             {
-                exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentTypeId = equipmentTypeId });
+                exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItemId = equipmentItemId });
             }
         }
 
@@ -172,6 +173,23 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
         return "Not set";
     }
 
+    public static string FormatEquipmentItem(EquipmentItem item)
+    {
+        var details = new List<string>();
+        if (item.WeightValue.HasValue)
+        {
+            details.Add($"{item.WeightValue.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} {item.WeightUnit}");
+        }
+        if (!string.IsNullOrWhiteSpace(item.BandColor))
+        {
+            details.Add(item.BandColor);
+        }
+
+        return details.Count == 0
+            ? item.EquipmentType.Name
+            : $"{item.EquipmentType.Name} ({string.Join(", ", details)})";
+    }
+
     private async Task LoadPageAsync(string? search, string? sort)
     {
         Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
@@ -180,22 +198,30 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
             .Where(group => !group.IsDeleted)
             .OrderBy(group => group.Name)
             .ToListAsync();
-        EquipmentTypes = await db.EquipmentTypes
-            .OrderBy(type => type.Name)
+        EquipmentItems = await db.EquipmentItems
+            .Where(item => !item.IsDeleted)
+            .Include(item => item.EquipmentType)
+            .OrderBy(item => item.EquipmentType.Name)
+            .ThenBy(item => item.WeightValue)
+            .ThenBy(item => item.BandColor)
             .ToListAsync();
 
         IQueryable<Exercise> items = db.Exercises
             .Where(item => !item.IsDeleted)
             .Include(item => item.FocusMuscleGroup)
             .Include(item => item.RequiredEquipment)
-            .ThenInclude(link => link.EquipmentType);
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType);
         if (Search is not null)
         {
             items = items.Where(item =>
                 EF.Functions.Like(item.Name, $"%{Search}%") ||
                 (item.Description != null && EF.Functions.Like(item.Description, $"%{Search}%")) ||
                 EF.Functions.Like(item.FocusMuscleGroup.Name, $"%{Search}%") ||
-                item.RequiredEquipment.Any(link => EF.Functions.Like(link.EquipmentType.Name, $"%{Search}%")));
+                item.RequiredEquipment.Any(link =>
+                    EF.Functions.Like(link.EquipmentItem.EquipmentType.Name, $"%{Search}%") ||
+                    (link.EquipmentItem.BandColor != null &&
+                     EF.Functions.Like(link.EquipmentItem.BandColor, $"%{Search}%"))));
         }
 
         items = SortOrder == "name_desc"
@@ -258,6 +284,6 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
         [Range(1, int.MaxValue)]
         public int? TargetValue { get; set; }
 
-        public List<int> EquipmentTypeIds { get; set; } = [];
+        public List<int>? EquipmentItemIds { get; set; }
     }
 }

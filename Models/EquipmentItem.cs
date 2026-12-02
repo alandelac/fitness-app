@@ -16,5 +16,7 @@ public class EquipmentItem
 
     public bool IsDeleted { get; set; }
 
+    public ICollection<ExerciseEquipment> Exercises { get; set; } = new List<ExerciseEquipment>();
+
     public ICollection<ExerciseLogEquipment> ExerciseLogs { get; set; } = new List<ExerciseLogEquipment>();
 }

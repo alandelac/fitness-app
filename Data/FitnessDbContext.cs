@@ -117,14 +117,14 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
         modelBuilder.Entity<ExerciseEquipment>(entity =>
         {
-            entity.HasKey(link => new { link.ExerciseId, link.EquipmentTypeId });
+            entity.HasKey(link => new { link.ExerciseId, link.EquipmentItemId });
             entity.HasOne(link => link.Exercise)
                 .WithMany(exercise => exercise.RequiredEquipment)
                 .HasForeignKey(link => link.ExerciseId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne(link => link.EquipmentType)
-                .WithMany(type => type.Exercises)
-                .HasForeignKey(link => link.EquipmentTypeId)
+            entity.HasOne(link => link.EquipmentItem)
+                .WithMany(item => item.Exercises)
+                .HasForeignKey(link => link.EquipmentItemId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

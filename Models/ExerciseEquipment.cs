@@ -6,7 +6,7 @@ public class ExerciseEquipment
 
     public Exercise Exercise { get; set; } = null!;
 
-    public int EquipmentTypeId { get; set; }
+    public int EquipmentItemId { get; set; }
 
-    public EquipmentType EquipmentType { get; set; } = null!;
+    public EquipmentItem EquipmentItem { get; set; } = null!;
 }

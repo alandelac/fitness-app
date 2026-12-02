@@ -26,9 +26,6 @@ public class FitnessDbContextTests
             },
             LikeRating = 4
         };
-        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = equipmentType });
-        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = bandType });
-
         var equipmentItem = new EquipmentItem
         {
             EquipmentType = equipmentType,
@@ -40,6 +37,8 @@ public class FitnessDbContextTests
             EquipmentType = bandType,
             BandColor = "Purple"
         };
+        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = equipmentItem });
+        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = resistanceBand });
         var workout = new WorkoutSession { PerformedAtUtc = DateTime.UtcNow };
         var exerciseLog = new ExerciseLog
         {

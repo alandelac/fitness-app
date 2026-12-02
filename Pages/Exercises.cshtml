@@ -90,7 +90,8 @@
                             }
                             else
                             {
-                                @string.Join(", ", item.RequiredEquipment.Select(link => link.EquipmentType.Name))
+                                @string.Join(", ", item.RequiredEquipment
+                                    .Select(link => ExercisesModel.FormatEquipmentItem(link.EquipmentItem)))
                             }
                         </td>
                         <td>@ExercisesModel.FormatTarget(item)</td>
@@ -107,7 +108,7 @@
                                     data-name="@item.Name"
                                     data-description="@item.Description"
                                     data-focus-group-id="@item.FocusMuscleGroupId"
-                                    data-equipment-type-ids="@string.Join(",", item.RequiredEquipment.Select(link => link.EquipmentTypeId))"
+                                    data-equipment-item-ids="@string.Join(",", item.RequiredEquipment.Select(link => link.EquipmentItemId))"
                                     data-target-set-count="@item.TargetSetCount"
                                     data-target-type="@(item.TargetDurationSeconds.HasValue ? "duration" : "reps")"
                                     data-target-value="@targetValue"
@@ -165,15 +166,15 @@
                         <span asp-validation-for="Input.FocusMuscleGroupId" class="text-danger"></span>
                     </div>
                     <div class="mb-3">
-                        <label asp-for="Input.EquipmentTypeIds" class="form-label">Materials (optional)</label>
-                        <select asp-for="Input.EquipmentTypeIds" class="form-select" multiple size="4">
-                            @foreach (var type in Model.EquipmentTypes)
+                        <label asp-for="Input.EquipmentItemIds" class="form-label">Materials (optional)</label>
+                        <select asp-for="Input.EquipmentItemIds" class="form-select" multiple size="4">
+                            @foreach (var item in Model.EquipmentItems)
                             {
-                                <option value="@type.Id">@type.Name</option>
+                                <option value="@item.Id">@ExercisesModel.FormatEquipmentItem(item)</option>
                             }
                         </select>
-                        <div class="form-text">Select none, one, or several material types.</div>
-                        <span asp-validation-for="Input.EquipmentTypeIds" class="text-danger"></span>
+                        <div class="form-text">Select none, one, or several active material items.</div>
+                        <span asp-validation-for="Input.EquipmentItemIds" class="text-danger"></span>
                     </div>
                     <div class="row g-3">
                         <div class="col-sm-6">
@@ -222,7 +223,7 @@
         (() => {
             const modalElement = document.getElementById("exerciseEditorModal");
             const editorForm = document.getElementById("exerciseEditorForm");
-            const equipmentSelect = document.getElementById("Input_EquipmentTypeIds");
+            const equipmentSelect = document.getElementById("Input_EquipmentItemIds");
 
             modalElement.addEventListener("show.bs.modal", event => {
                 const trigger = event.relatedTarget;
@@ -239,9 +240,9 @@
                 document.getElementById("Input_TargetValue").value = isEdit ? trigger.dataset.targetValue : "";
                 document.getElementById("Input_LikeRating").value = isEdit ? trigger.dataset.rating : "3";
 
-                const selectedEquipmentTypes = isEdit ? trigger.dataset.equipmentTypeIds.split(",") : [];
+                const selectedEquipmentItems = isEdit ? trigger.dataset.equipmentItemIds.split(",") : [];
                 Array.from(equipmentSelect.options).forEach(option => {
-                    option.selected = selectedEquipmentTypes.includes(option.value);
+                    option.selected = selectedEquipmentItems.includes(option.value);
                 });
                 document.getElementById("exerciseEditorTitle").textContent = isEdit ? "Edit exercise" : "Add exercise";
             });

@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202044444_ExerciseRepository";
+    public override string LastMigrationId => "20261202171518_SpecificExerciseMaterials";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -145,12 +145,12 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ExerciseId")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("EquipmentTypeId")
+                b.Property<int>("EquipmentItemId")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("ExerciseId", "EquipmentTypeId");
+                b.HasKey("ExerciseId", "EquipmentItemId");
 
-                b.HasIndex("EquipmentTypeId");
+                b.HasIndex("EquipmentItemId");
 
                 b.ToTable("ExerciseEquipment");
             });
@@ -350,9 +350,9 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("FitnessApp.Models.ExerciseEquipment", b =>
             {
-                b.HasOne("FitnessApp.Models.EquipmentType", "EquipmentType")
+                b.HasOne("FitnessApp.Models.EquipmentItem", "EquipmentItem")
                     .WithMany("Exercises")
-                    .HasForeignKey("EquipmentTypeId")
+                    .HasForeignKey("EquipmentItemId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
@@ -362,7 +362,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.Navigation("EquipmentType");
+                b.Navigation("EquipmentItem");
 
                 b.Navigation("Exercise");
             });
@@ -430,12 +430,12 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("FitnessApp.Models.EquipmentItem", b =>
             {
                 b.Navigation("ExerciseLogs");
+
+                b.Navigation("Exercises");
             });
 
         modelBuilder.Entity("FitnessApp.Models.EquipmentType", b =>
             {
-                b.Navigation("Exercises");
-
                 b.Navigation("Items");
             });
 
