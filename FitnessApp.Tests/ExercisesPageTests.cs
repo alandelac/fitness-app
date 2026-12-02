@@ -16,9 +16,13 @@ public class ExercisesPageTests
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
         var focusGroup = await CreateFocusGroupAsync(context);
-        var dumbbell = new EquipmentType { Name = "Dumbbell" };
-        var band = new EquipmentType { Name = "Resistance band" };
-        context.EquipmentTypes.AddRange(dumbbell, band);
+        var dumbbellType = new EquipmentType { Name = "Dumbbell" };
+        var bandType = new EquipmentType { Name = "Resistance band" };
+        context.EquipmentTypes.AddRange(dumbbellType, bandType);
+        await context.SaveChangesAsync();
+        var dumbbellItem = new EquipmentItem { EquipmentType = dumbbellType, WeightValue = 10, WeightUnit = WeightUnit.Pounds };
+        var bandItem = new EquipmentItem { EquipmentType = bandType, BandColor = "Purple" };
+        context.EquipmentItems.AddRange(dumbbellItem, bandItem);
         await context.SaveChangesAsync();
 
         var page = new ExercisesModel(context)
@@ -31,7 +35,7 @@ public class ExercisesPageTests
                 TargetSetCount = 3,
                 TargetType = "reps",
                 TargetValue = 12,
-                EquipmentTypeIds = [dumbbell.Id, band.Id]
+                EquipmentItemIds = [dumbbellItem.Id, bandItem.Id]
             }
         };
 
@@ -41,7 +45,8 @@ public class ExercisesPageTests
         context.ChangeTracker.Clear();
         var saved = await context.Exercises
             .Include(exercise => exercise.RequiredEquipment)
-            .ThenInclude(link => link.EquipmentType)
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
             .SingleAsync();
         Assert.Equal("Goblet squat", saved.Name);
         Assert.Equal("Hold one dumbbell at the chest.", saved.Description);
@@ -52,7 +57,7 @@ public class ExercisesPageTests
         Assert.Equal(0, saved.TotalTimesDone);
         Assert.Null(saved.LastPerformedAtUtc);
         Assert.Equal(["Dumbbell", "Resistance band"], saved.RequiredEquipment
-            .Select(link => link.EquipmentType.Name)
+            .Select(link => link.EquipmentItem.EquipmentType.Name)
             .OrderBy(name => name));
         Assert.Equal("3 × 12 reps", ExercisesModel.FormatTarget(saved));
     }
@@ -71,7 +76,8 @@ public class ExercisesPageTests
                 FocusMuscleGroupId = focusGroup.Id,
                 TargetSetCount = 1,
                 TargetType = "duration",
-                TargetValue = 1200
+                TargetValue = 1200,
+                EquipmentItemIds = null
             }
         };
 
@@ -120,14 +126,86 @@ public class ExercisesPageTests
     }
 
     [Fact]
+    public async Task Get_lists_only_active_individual_material_items()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        var dumbbellType = new EquipmentType { Name = "Dumbbell" };
+        var bandType = new EquipmentType { Name = "Resistance band" };
+        var dumbbell = new EquipmentItem
+        {
+            EquipmentType = dumbbellType,
+            WeightValue = 10,
+            WeightUnit = WeightUnit.Pounds
+        };
+        var deletedBand = new EquipmentItem
+        {
+            EquipmentType = bandType,
+            BandColor = "Red",
+            IsDeleted = true
+        };
+        context.EquipmentItems.AddRange(dumbbell, deletedBand);
+        await context.SaveChangesAsync();
+
+        var page = new ExercisesModel(context);
+        await page.OnGetAsync(null, null);
+
+        var item = Assert.Single(page.EquipmentItems);
+        Assert.Equal(dumbbell.Id, item.Id);
+        Assert.Equal("Dumbbell (10 Pounds)", ExercisesModel.FormatEquipmentItem(item));
+    }
+
+    [Fact]
+    public async Task Save_rejects_deleted_material_items()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        var materialType = new EquipmentType { Name = "Resistance band" };
+        var deletedItem = new EquipmentItem
+        {
+            EquipmentType = materialType,
+            BandColor = "Red",
+            IsDeleted = true
+        };
+        context.EquipmentItems.Add(deletedItem);
+        await context.SaveChangesAsync();
+
+        var page = new ExercisesModel(context)
+        {
+            Input = new ExercisesModel.ExerciseInput
+            {
+                Name = "Band row",
+                FocusMuscleGroupId = focusGroup.Id,
+                TargetSetCount = 3,
+                TargetType = "reps",
+                TargetValue = 12,
+                EquipmentItemIds = [deletedItem.Id]
+            }
+        };
+
+        var result = await page.OnPostSaveAsync(null, null);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Empty(await context.Exercises.ToListAsync());
+        Assert.Contains(page.ModelState["Input.EquipmentItemIds"]!.Errors, error =>
+            error.ErrorMessage == "Choose valid active materials.");
+    }
+
+    [Fact]
     public async Task Save_edits_exercise_without_changing_completion_summary_or_history()
     {
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
         var focusGroup = await CreateFocusGroupAsync(context);
-        var firstMaterial = new EquipmentType { Name = "Dumbbell" };
-        var secondMaterial = new EquipmentType { Name = "Kettlebell" };
-        context.EquipmentTypes.AddRange(firstMaterial, secondMaterial);
+        var firstType = new EquipmentType { Name = "Dumbbell" };
+        var secondType = new EquipmentType { Name = "Kettlebell" };
+        context.EquipmentTypes.AddRange(firstType, secondType);
+        await context.SaveChangesAsync();
+        var firstMaterial = new EquipmentItem { EquipmentType = firstType, WeightValue = 10, WeightUnit = WeightUnit.Pounds };
+        var secondMaterial = new EquipmentItem { EquipmentType = secondType, WeightValue = 16, WeightUnit = WeightUnit.Kilograms };
+        context.EquipmentItems.AddRange(firstMaterial, secondMaterial);
         var performedAt = new DateTime(2026, 1, 15, 8, 30, 0, DateTimeKind.Utc);
         var exercise = new Exercise
         {
@@ -139,7 +217,7 @@ public class ExercisesPageTests
             TotalTimesDone = 2,
             LastPerformedAtUtc = performedAt
         };
-        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = firstMaterial });
+        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = firstMaterial });
         context.Exercises.Add(exercise);
         context.Add(new ExerciseLog
         {
@@ -160,7 +238,7 @@ public class ExercisesPageTests
                 TargetSetCount = 1,
                 TargetType = "duration",
                 TargetValue = 50,
-                EquipmentTypeIds = [secondMaterial.Id]
+                EquipmentItemIds = [secondMaterial.Id]
             }
         };
 
@@ -170,7 +248,8 @@ public class ExercisesPageTests
         context.ChangeTracker.Clear();
         var saved = await context.Exercises
             .Include(item => item.RequiredEquipment)
-            .ThenInclude(link => link.EquipmentType)
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
             .SingleAsync();
         Assert.Equal("Updated name", saved.Name);
         Assert.Equal(5, saved.LikeRating);
@@ -178,7 +257,7 @@ public class ExercisesPageTests
         Assert.Equal(50, saved.TargetDurationSeconds);
         Assert.Equal(2, saved.TotalTimesDone);
         Assert.Equal(performedAt, saved.LastPerformedAtUtc);
-        Assert.Equal("Kettlebell", saved.RequiredEquipment.Single().EquipmentType.Name);
+        Assert.Equal("Kettlebell", saved.RequiredEquipment.Single().EquipmentItem.EquipmentType.Name);
         Assert.Single(await context.ExerciseLogs.ToListAsync());
     }
 
@@ -188,7 +267,8 @@ public class ExercisesPageTests
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
         var focusGroup = await CreateFocusGroupAsync(context);
-        var material = new EquipmentType { Name = "Dumbbell" };
+        var materialType = new EquipmentType { Name = "Dumbbell" };
+        var material = new EquipmentItem { EquipmentType = materialType, WeightValue = 10, WeightUnit = WeightUnit.Pounds };
         var exercise = new Exercise
         {
             Name = "Curl",
@@ -197,7 +277,7 @@ public class ExercisesPageTests
             TargetSetCount = 3,
             TargetReps = 12
         };
-        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = material });
+        exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = material });
         context.Exercises.Add(exercise);
         await context.SaveChangesAsync();
 
@@ -211,7 +291,7 @@ public class ExercisesPageTests
                 TargetSetCount = 3,
                 TargetType = "reps",
                 TargetValue = 12,
-                EquipmentTypeIds = [material.Id]
+                EquipmentItemIds = [material.Id]
             }
         };
 
@@ -258,7 +338,8 @@ public class ExercisesPageTests
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
         var focusGroup = await CreateFocusGroupAsync(context);
-        var band = new EquipmentType { Name = "Resistance band" };
+        var bandType = new EquipmentType { Name = "Resistance band" };
+        var band = new EquipmentItem { EquipmentType = bandType, BandColor = "Purple" };
         var squat = new Exercise
         {
             Name = "Squat",
@@ -269,7 +350,7 @@ public class ExercisesPageTests
             TotalTimesDone = 4,
             LastPerformedAtUtc = DateTime.UtcNow
         };
-        squat.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = band });
+        squat.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = band });
         context.Exercises.AddRange(
             squat,
             new Exercise { Name = "Curl", FocusMuscleGroup = focusGroup, LikeRating = 3 },
