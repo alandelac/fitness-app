@@ -232,6 +232,10 @@ public class MaterialsPageTests
             .SingleAsync();
         Assert.Equal("Arms", savedExercise.FocusMuscleGroup.MuscleGroup.Name);
         Assert.Equal("Arms", savedExercise.FocusMuscleGroup.Name);
+        Assert.Null(savedExercise.TargetSetCount);
+        Assert.Equal(0, savedExercise.TotalTimesDone);
+        Assert.Null(savedExercise.LastPerformedAtUtc);
+        Assert.False(savedExercise.IsDeleted);
         var migratedExercises = await context.Exercises
             .Include(exercise => exercise.FocusMuscleGroup)
             .ThenInclude(group => group.MuscleGroup)

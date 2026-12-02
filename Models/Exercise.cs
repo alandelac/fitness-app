@@ -12,7 +12,19 @@ public class Exercise
 
     public FocusMuscleGroup FocusMuscleGroup { get; set; } = null!;
 
-    public int LikeRating { get; set; }
+    public int LikeRating { get; set; } = 3;
+
+    public int? TargetSetCount { get; set; }
+
+    public int? TargetReps { get; set; }
+
+    public int? TargetDurationSeconds { get; set; }
+
+    public int TotalTimesDone { get; set; }
+
+    public DateTime? LastPerformedAtUtc { get; set; }
+
+    public bool IsDeleted { get; set; }
 
     public ICollection<ExerciseEquipment> RequiredEquipment { get; set; } = new List<ExerciseEquipment>();
 

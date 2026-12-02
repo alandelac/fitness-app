@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201232903_FocusMuscleGroups";
+    public override string LastMigrationId => "20261202044444_ExerciseRepository";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -92,6 +92,12 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("FocusMuscleGroupId")
                     .HasColumnType("INTEGER");
 
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LastPerformedAtUtc")
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("LikeRating")
                     .HasColumnType("INTEGER");
 
@@ -100,6 +106,20 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(150)
                     .HasColumnType("TEXT");
 
+                b.Property<int?>("TargetDurationSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("TargetReps")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("TargetSetCount")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("TotalTimesDone")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(0);
+
                 b.HasKey("Id");
 
                 b.HasIndex("FocusMuscleGroupId", "Name");
@@ -107,6 +127,16 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Exercises", t =>
                     {
                         t.HasCheckConstraint("CK_Exercise_LikeRating", "\"LikeRating\" BETWEEN 1 AND 5");
+
+                        t.HasCheckConstraint("CK_Exercise_TargetDuration", "\"TargetDurationSeconds\" IS NULL OR \"TargetDurationSeconds\" > 0");
+
+                        t.HasCheckConstraint("CK_Exercise_TargetMetric", "(\"TargetSetCount\" IS NULL AND \"TargetReps\" IS NULL AND \"TargetDurationSeconds\" IS NULL) OR (\"TargetSetCount\" IS NOT NULL AND ((\"TargetReps\" IS NOT NULL AND \"TargetDurationSeconds\" IS NULL) OR (\"TargetReps\" IS NULL AND \"TargetDurationSeconds\" IS NOT NULL)))");
+
+                        t.HasCheckConstraint("CK_Exercise_TargetReps", "\"TargetReps\" IS NULL OR \"TargetReps\" >= 1");
+
+                        t.HasCheckConstraint("CK_Exercise_TargetSetCount", "\"TargetSetCount\" IS NULL OR \"TargetSetCount\" >= 1");
+
+                        t.HasCheckConstraint("CK_Exercise_TotalTimesDone", "\"TotalTimesDone\" >= 0");
                     });
             });
 
