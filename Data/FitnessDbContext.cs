@@ -52,9 +52,30 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 .HasMaxLength(150)
                 .IsRequired();
             entity.Property(exercise => exercise.Description).HasMaxLength(1000);
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_Exercise_LikeRating",
-                "\"LikeRating\" BETWEEN 1 AND 5"));
+            entity.Property(exercise => exercise.TotalTimesDone).HasDefaultValue(0);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Exercise_LikeRating",
+                    "\"LikeRating\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint(
+                    "CK_Exercise_TargetSetCount",
+                    "\"TargetSetCount\" IS NULL OR \"TargetSetCount\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_Exercise_TargetReps",
+                    "\"TargetReps\" IS NULL OR \"TargetReps\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_Exercise_TargetDuration",
+                    "\"TargetDurationSeconds\" IS NULL OR \"TargetDurationSeconds\" > 0");
+                table.HasCheckConstraint(
+                    "CK_Exercise_TargetMetric",
+                    "(\"TargetSetCount\" IS NULL AND \"TargetReps\" IS NULL AND \"TargetDurationSeconds\" IS NULL) OR " +
+                    "(\"TargetSetCount\" IS NOT NULL AND ((\"TargetReps\" IS NOT NULL AND \"TargetDurationSeconds\" IS NULL) OR " +
+                    "(\"TargetReps\" IS NULL AND \"TargetDurationSeconds\" IS NOT NULL)))");
+                table.HasCheckConstraint(
+                    "CK_Exercise_TotalTimesDone",
+                    "\"TotalTimesDone\" >= 0");
+            });
             entity.HasIndex(exercise => new { exercise.FocusMuscleGroupId, exercise.Name });
             entity.HasOne(exercise => exercise.FocusMuscleGroup)
                 .WithMany(group => group.Exercises)

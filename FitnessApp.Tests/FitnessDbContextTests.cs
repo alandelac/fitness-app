@@ -107,6 +107,32 @@ public class FitnessDbContextTests
     }
 
     [Fact]
+    public void Schema_rejects_exercise_targets_that_mix_reps_and_duration()
+    {
+        using var connection = CreateConnection();
+        using var context = CreateContext(connection);
+        var focusGroup = new FocusMuscleGroup
+        {
+            Name = "Quadriceps",
+            MuscleGroup = new MuscleGroup { Name = "Legs" }
+        };
+        context.Add(focusGroup);
+        context.SaveChanges();
+
+        context.Add(new Exercise
+        {
+            Name = "Invalid target",
+            FocusMuscleGroupId = focusGroup.Id,
+            LikeRating = 3,
+            TargetSetCount = 3,
+            TargetReps = 12,
+            TargetDurationSeconds = 50
+        });
+
+        Assert.Throws<DbUpdateException>(() => context.SaveChanges());
+    }
+
+    [Fact]
     public void Schema_requires_a_unit_for_equipment_weight()
     {
         using var connection = CreateConnection();
