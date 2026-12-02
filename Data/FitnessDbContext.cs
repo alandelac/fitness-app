@@ -7,6 +7,8 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 {
     public DbSet<MuscleGroup> MuscleGroups => Set<MuscleGroup>();
 
+    public DbSet<FocusMuscleGroup> FocusMuscleGroups => Set<FocusMuscleGroup>();
+
     public DbSet<Exercise> Exercises => Set<Exercise>();
 
     public DbSet<EquipmentType> EquipmentTypes => Set<EquipmentType>();
@@ -31,6 +33,19 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
             entity.HasIndex(group => group.Name).IsUnique();
         });
 
+        modelBuilder.Entity<FocusMuscleGroup>(entity =>
+        {
+            entity.Property(group => group.Name)
+                .HasMaxLength(100)
+                .UseCollation("NOCASE")
+                .IsRequired();
+            entity.HasIndex(group => group.Name).IsUnique();
+            entity.HasOne(group => group.MuscleGroup)
+                .WithMany(group => group.FocusGroups)
+                .HasForeignKey(group => group.MuscleGroupId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<Exercise>(entity =>
         {
             entity.Property(exercise => exercise.Name)
@@ -40,10 +55,10 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
             entity.ToTable(table => table.HasCheckConstraint(
                 "CK_Exercise_LikeRating",
                 "\"LikeRating\" BETWEEN 1 AND 5"));
-            entity.HasIndex(exercise => new { exercise.MuscleGroupId, exercise.Name });
-            entity.HasOne(exercise => exercise.MuscleGroup)
+            entity.HasIndex(exercise => new { exercise.FocusMuscleGroupId, exercise.Name });
+            entity.HasOne(exercise => exercise.FocusMuscleGroup)
                 .WithMany(group => group.Exercises)
-                .HasForeignKey(exercise => exercise.MuscleGroupId)
+                .HasForeignKey(exercise => exercise.FocusMuscleGroupId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

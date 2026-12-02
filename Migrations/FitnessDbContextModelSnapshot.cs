@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201222017_NamelessMaterialItems";
+    public override string LastMigrationId => "20261201232903_FocusMuscleGroups";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -89,10 +89,10 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(1000)
                     .HasColumnType("TEXT");
 
-                b.Property<int>("LikeRating")
+                b.Property<int>("FocusMuscleGroupId")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("MuscleGroupId")
+                b.Property<int>("LikeRating")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
@@ -102,7 +102,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("MuscleGroupId", "Name");
+                b.HasIndex("FocusMuscleGroupId", "Name");
 
                 b.ToTable("Exercises", t =>
                     {
@@ -224,6 +224,34 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("FitnessApp.Models.FocusMuscleGroup", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("MuscleGroupId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT")
+                    .UseCollation("NOCASE");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MuscleGroupId");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("FocusMuscleGroups");
+            });
+
         modelBuilder.Entity("FitnessApp.Models.MuscleGroup", b =>
             {
                 b.Property<int>("Id")
@@ -281,13 +309,13 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("FitnessApp.Models.Exercise", b =>
             {
-                b.HasOne("FitnessApp.Models.MuscleGroup", "MuscleGroup")
+                b.HasOne("FitnessApp.Models.FocusMuscleGroup", "FocusMuscleGroup")
                     .WithMany("Exercises")
-                    .HasForeignKey("MuscleGroupId")
+                    .HasForeignKey("FocusMuscleGroupId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.Navigation("MuscleGroup");
+                b.Navigation("FocusMuscleGroup");
             });
 
         modelBuilder.Entity("FitnessApp.Models.ExerciseEquipment", b =>
@@ -358,6 +386,17 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("ExerciseLog");
             });
 
+        modelBuilder.Entity("FitnessApp.Models.FocusMuscleGroup", b =>
+            {
+                b.HasOne("FitnessApp.Models.MuscleGroup", "MuscleGroup")
+                    .WithMany("FocusGroups")
+                    .HasForeignKey("MuscleGroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("MuscleGroup");
+            });
+
         modelBuilder.Entity("FitnessApp.Models.EquipmentItem", b =>
             {
                 b.Navigation("ExerciseLogs");
@@ -384,9 +423,14 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Sets");
             });
 
-        modelBuilder.Entity("FitnessApp.Models.MuscleGroup", b =>
+        modelBuilder.Entity("FitnessApp.Models.FocusMuscleGroup", b =>
             {
                 b.Navigation("Exercises");
+            });
+
+        modelBuilder.Entity("FitnessApp.Models.MuscleGroup", b =>
+            {
+                b.Navigation("FocusGroups");
             });
 
         modelBuilder.Entity("FitnessApp.Models.WorkoutSession", b =>

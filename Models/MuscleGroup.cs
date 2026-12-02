@@ -8,5 +8,5 @@ public class MuscleGroup
 
     public string? Description { get; set; }
 
-    public ICollection<Exercise> Exercises { get; set; } = new List<Exercise>();
+    public ICollection<FocusMuscleGroup> FocusGroups { get; set; } = new List<FocusMuscleGroup>();
 }

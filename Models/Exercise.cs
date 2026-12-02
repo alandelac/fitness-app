@@ -8,9 +8,9 @@ public class Exercise
 
     public string? Description { get; set; }
 
-    public int MuscleGroupId { get; set; }
+    public int FocusMuscleGroupId { get; set; }
 
-    public MuscleGroup MuscleGroup { get; set; } = null!;
+    public FocusMuscleGroup FocusMuscleGroup { get; set; } = null!;
 
     public int LikeRating { get; set; }
 
