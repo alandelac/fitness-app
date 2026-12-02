@@ -19,7 +19,11 @@ public class FitnessDbContextTests
         var exercise = new Exercise
         {
             Name = "Goblet squat",
-            MuscleGroup = muscleGroup,
+            FocusMuscleGroup = new FocusMuscleGroup
+            {
+                Name = "Quadriceps",
+                MuscleGroup = muscleGroup
+            },
             LikeRating = 4
         };
         exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentType = equipmentType });
@@ -59,14 +63,16 @@ public class FitnessDbContextTests
 
         var savedLog = context.ExerciseLogs
             .Include(log => log.Exercise)
-            .ThenInclude(savedExercise => savedExercise.MuscleGroup)
+            .ThenInclude(savedExercise => savedExercise.FocusMuscleGroup)
+            .ThenInclude(focusGroup => focusGroup.MuscleGroup)
             .Include(log => log.Sets)
             .Include(log => log.EquipmentUsed)
             .ThenInclude(usage => usage.EquipmentItem)
             .ThenInclude(item => item.EquipmentType)
             .Single();
 
-        Assert.Equal("Legs", savedLog.Exercise.MuscleGroup.Name);
+        Assert.Equal("Quadriceps", savedLog.Exercise.FocusMuscleGroup.Name);
+        Assert.Equal("Legs", savedLog.Exercise.FocusMuscleGroup.MuscleGroup.Name);
         Assert.Equal(12, savedLog.Sets.Single().Reps);
         Assert.Equal(WeightUnit.Pounds, savedLog.Sets.Single().WeightUnit);
         Assert.Contains(savedLog.EquipmentUsed, usage =>
@@ -82,14 +88,18 @@ public class FitnessDbContextTests
     {
         using var connection = CreateConnection();
         using var context = CreateContext(connection);
-        var muscleGroup = new MuscleGroup { Name = "Arms" };
-        context.Add(muscleGroup);
+        var focusGroup = new FocusMuscleGroup
+        {
+            Name = "Biceps",
+            MuscleGroup = new MuscleGroup { Name = "Arms" }
+        };
+        context.Add(focusGroup);
         context.SaveChanges();
 
         context.Add(new Exercise
         {
             Name = "Invalid rating",
-            MuscleGroupId = muscleGroup.Id,
+            FocusMuscleGroupId = focusGroup.Id,
             LikeRating = 6
         });
 
@@ -119,11 +129,14 @@ public class FitnessDbContextTests
     {
         using var connection = CreateConnection();
         using var context = CreateContext(connection);
-        var muscleGroup = new MuscleGroup { Name = "Core" };
         var exercise = new Exercise
         {
             Name = "Plank",
-            MuscleGroup = muscleGroup,
+            FocusMuscleGroup = new FocusMuscleGroup
+            {
+                Name = "Abdominals",
+                MuscleGroup = new MuscleGroup { Name = "Core" }
+            },
             LikeRating = 5
         };
         var log = new ExerciseLog

@@ -15,6 +15,8 @@ The application uses EF Core with SQLite. The initial schema stores muscle group
 
 The Materials page lets users create named material types, then add individual unnamed items under those types. Items can include optional weight/unit or color details; duplicate variations can represent separate inventory items. Removing an item is a logical deletion, so existing workout history remains associated with the original item.
 
+The Settings page manages general muscle groups and focus groups. Each focus group belongs to one general group, and exercises are associated only with focus groups. Removing a focus group is logical so existing exercises and workout history retain that association; creating a focus group with the same name restores the existing record and its original general-group association. A general group can be deleted only after its focus groups are removed.
+
 The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment. On startup, the app automatically applies pending EF Core migrations before serving requests. The configured database must be writable; startup fails if a migration cannot be applied.
 
 Install the EF command-line tool if needed to manage migrations:

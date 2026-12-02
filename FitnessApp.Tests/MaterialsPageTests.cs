@@ -28,7 +28,11 @@ public class MaterialsPageTests
             Exercise = new Exercise
             {
                 Name = "Curl",
-                MuscleGroup = new MuscleGroup { Name = "Arms" },
+                FocusMuscleGroup = new FocusMuscleGroup
+                {
+                    Name = "Biceps",
+                    MuscleGroup = new MuscleGroup { Name = "Arms" }
+                },
                 LikeRating = 4
             },
             WorkoutSession = new WorkoutSession { PerformedAtUtc = DateTime.UtcNow },
@@ -178,7 +182,7 @@ public class MaterialsPageTests
     }
 
     [Fact]
-    public async Task Migration_removes_old_material_labels_and_type_metadata()
+    public async Task Migration_preserves_data_while_replacing_exercise_group_relationship()
     {
         using var connection = CreateConnection();
         await using var context = CreateContextWithoutSchema(connection);
@@ -191,10 +195,13 @@ public class MaterialsPageTests
             "INSERT INTO EquipmentItems (Name, EquipmentTypeId) " +
             "SELECT '10 lb', Id FROM EquipmentTypes WHERE Name = 'Dumbbell'");
         await context.Database.ExecuteSqlRawAsync(
-            "INSERT INTO MuscleGroups (Name) VALUES ('Arms')");
+            "INSERT INTO MuscleGroups (Id, Name) VALUES (10, 'Arms'), (20, 'Legs')");
         await context.Database.ExecuteSqlRawAsync(
             "INSERT INTO Exercises (Name, MuscleGroupId, LikeRating) " +
             "SELECT 'Curl', Id, 4 FROM MuscleGroups WHERE Name = 'Arms'");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Exercises (Name, MuscleGroupId, LikeRating) " +
+            "SELECT 'Squat', Id, 5 FROM MuscleGroups WHERE Name = 'Legs'");
         await context.Database.ExecuteSqlRawAsync(
             "INSERT INTO WorkoutSessions (PerformedAtUtc) VALUES ('2026-01-01T00:00:00.0000000Z')");
         await context.Database.ExecuteSqlRawAsync(
@@ -218,6 +225,34 @@ public class MaterialsPageTests
             .ThenInclude(item => item.EquipmentType)
             .SingleAsync();
         Assert.Equal("Dumbbell", savedUsage.EquipmentItem.EquipmentType.Name);
+        var savedExercise = await context.Exercises
+            .Where(exercise => exercise.Name == "Curl")
+            .Include(exercise => exercise.FocusMuscleGroup)
+            .ThenInclude(group => group.MuscleGroup)
+            .SingleAsync();
+        Assert.Equal("Arms", savedExercise.FocusMuscleGroup.MuscleGroup.Name);
+        Assert.Equal("Arms", savedExercise.FocusMuscleGroup.Name);
+        var migratedExercises = await context.Exercises
+            .Include(exercise => exercise.FocusMuscleGroup)
+            .ThenInclude(group => group.MuscleGroup)
+            .OrderBy(exercise => exercise.Name)
+            .ToListAsync();
+        Assert.Equal("Legs", migratedExercises[1].FocusMuscleGroup.MuscleGroup.Name);
+        Assert.Equal("Legs", migratedExercises[1].FocusMuscleGroup.Name);
+        Assert.NotEqual(20, migratedExercises[1].FocusMuscleGroupId);
+        Assert.DoesNotContain("MuscleGroupId", GetColumnNames(connection, "Exercises"));
+        Assert.Contains("FocusMuscleGroupId", GetColumnNames(connection, "Exercises"));
+
+        await migrator.MigrateAsync("20261201222017_NamelessMaterialItems");
+        Assert.Contains("MuscleGroupId", GetColumnNames(connection, "Exercises"));
+        Assert.DoesNotContain("FocusMuscleGroupId", GetColumnNames(connection, "Exercises"));
+        var downgradedGroups = await context.Database
+            .SqlQueryRaw<string>(
+                "SELECT MuscleGroups.Name AS Value FROM Exercises " +
+                "INNER JOIN MuscleGroups ON MuscleGroups.Id = Exercises.MuscleGroupId " +
+                "ORDER BY Exercises.Name")
+            .ToListAsync();
+        Assert.Equal(["Arms", "Legs"], downgradedGroups);
     }
 
     private static HashSet<string> GetColumnNames(SqliteConnection connection, string tableName)
