@@ -26,6 +26,14 @@ public class Exercise
 
     public bool IsDeleted { get; set; }
 
+    public ExerciseMediaType? MediaType { get; set; }
+
+    public string? MediaFileName { get; set; }
+
+    public string? MediaRelativePath { get; set; }
+
+    public string? MediaYouTubeVideoId { get; set; }
+
     public ICollection<ExerciseEquipment> RequiredEquipment { get; set; } = new List<ExerciseEquipment>();
 
     public ICollection<ExerciseLog> Logs { get; set; } = new List<ExerciseLog>();

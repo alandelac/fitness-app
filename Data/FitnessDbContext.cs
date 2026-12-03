@@ -52,6 +52,10 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 .HasMaxLength(150)
                 .IsRequired();
             entity.Property(exercise => exercise.Description).HasMaxLength(1000);
+            entity.Property(exercise => exercise.MediaType).HasConversion<string>().HasMaxLength(10);
+            entity.Property(exercise => exercise.MediaFileName).HasMaxLength(255);
+            entity.Property(exercise => exercise.MediaRelativePath).HasMaxLength(500);
+            entity.Property(exercise => exercise.MediaYouTubeVideoId).HasMaxLength(20);
             entity.Property(exercise => exercise.TotalTimesDone).HasDefaultValue(0);
             entity.ToTable(table =>
             {
@@ -75,6 +79,13 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 table.HasCheckConstraint(
                     "CK_Exercise_TotalTimesDone",
                     "\"TotalTimesDone\" >= 0");
+                table.HasCheckConstraint(
+                    "CK_Exercise_Media",
+                    "(\"MediaType\" IS NULL AND \"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaType\" = 'Photo' AND \"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaType\" = 'Video' AND " +
+                    "((\"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NOT NULL)))");
             });
             entity.HasIndex(exercise => new { exercise.FocusMuscleGroupId, exercise.Name });
             entity.HasOne(exercise => exercise.FocusMuscleGroup)

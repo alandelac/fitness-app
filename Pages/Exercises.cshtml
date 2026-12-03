@@ -57,6 +57,7 @@
                 <th scope="col">Times done</th>
                 <th scope="col">Last performed</th>
                 <th scope="col">Rating</th>
+                <th scope="col">Media</th>
                 <th scope="col" class="text-end">Actions</th>
             </tr>
         </thead>
@@ -64,7 +65,7 @@
             @if (Model.Items.Count == 0)
             {
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">
+                    <td colspan="9" class="text-center text-muted py-4">
                         @(Model.Search is null ? "No exercises available yet. Add an exercise to start your catalog." : "No exercises match your search.")
                     </td>
                 </tr>
@@ -98,6 +99,7 @@
                         <td>@item.TotalTimesDone</td>
                         <td>@(item.LastPerformedAtUtc?.ToLocalTime().ToString("d") ?? "—")</td>
                         <td>@item.LikeRating/5</td>
+                        <td>@ExercisesModel.FormatMedia(item)</td>
                         <td class="text-end text-nowrap">
                             <button type="button"
                                     class="btn btn-sm btn-outline-secondary"
@@ -112,7 +114,9 @@
                                     data-target-set-count="@item.TargetSetCount"
                                     data-target-type="@(item.TargetDurationSeconds.HasValue ? "duration" : "reps")"
                                     data-target-value="@targetValue"
-                                    data-rating="@item.LikeRating">
+                                    data-rating="@item.LikeRating"
+                                    data-media-type="@item.MediaType"
+                                    data-youtube-video-id="@item.MediaYouTubeVideoId">
                                 Edit
                             </button>
                             <form method="post" asp-page-handler="Delete" class="d-inline"
@@ -133,7 +137,7 @@
 <div class="modal fade" id="exerciseEditorModal" tabindex="-1" aria-labelledby="exerciseEditorTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable material-modal-dialog">
         <div class="modal-content material-modal-content">
-            <form id="exerciseEditorForm" method="post" asp-page-handler="Save">
+            <form id="exerciseEditorForm" method="post" asp-page-handler="Save" enctype="multipart/form-data">
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="exerciseEditorTitle">@(Model.Input.Id.HasValue ? "Edit exercise" : "Add exercise")</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -207,6 +211,27 @@
                         </select>
                         <span asp-validation-for="Input.LikeRating" class="text-danger"></span>
                     </div>
+                    <div class="mt-4">
+                        <h3 class="fs-6">Media (optional)</h3>
+                        <div class="mb-3">
+                            <label for="MediaFile" class="form-label">Photo or local video</label>
+                            <input id="MediaFile" name="MediaFile" class="form-control" type="file"
+                                   accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" />
+                            <div class="form-text">JPEG, PNG, WebP, MP4, or WebM; maximum 100 MB.</div>
+                            <span asp-validation-for="MediaFile" class="text-danger"></span>
+                        </div>
+                        <div class="mb-3">
+                            <label for="YouTubeUrl" class="form-label">YouTube video URL</label>
+                            <input id="YouTubeUrl" name="YouTubeUrl" class="form-control"
+                                   type="url" placeholder="https://youtu.be/video-id" />
+                            <div class="form-text">Use a YouTube URL instead of a local file.</div>
+                            <span asp-validation-for="YouTubeUrl" class="text-danger"></span>
+                        </div>
+                        <div class="form-check">
+                            <input id="RemoveMedia" name="RemoveMedia" class="form-check-input" type="checkbox" value="true" />
+                            <label for="RemoveMedia" class="form-check-label">Remove existing media</label>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -239,6 +264,11 @@
                 document.getElementById("Input_TargetType").value = isEdit ? trigger.dataset.targetType : "reps";
                 document.getElementById("Input_TargetValue").value = isEdit ? trigger.dataset.targetValue : "";
                 document.getElementById("Input_LikeRating").value = isEdit ? trigger.dataset.rating : "3";
+                document.getElementById("MediaFile").value = "";
+                document.getElementById("RemoveMedia").checked = false;
+                document.getElementById("YouTubeUrl").value = isEdit && trigger.dataset.youtubeVideoId
+                    ? `https://youtu.be/${trigger.dataset.youtubeVideoId}`
+                    : "";
 
                 const selectedEquipmentItems = isEdit ? trigger.dataset.equipmentItemIds.split(",") : [];
                 Array.from(equipmentSelect.options).forEach(option => {
