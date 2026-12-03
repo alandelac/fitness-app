@@ -12,7 +12,13 @@ public class ExerciseLog
 
     public Exercise Exercise { get; set; } = null!;
 
+    public string ExerciseNameAtLog { get; set; } = "";
+
+    public string FocusGroupNameAtLog { get; set; } = "";
+
     public int OrderInSession { get; set; }
+
+    public int LikeRatingAtLog { get; set; } = 3;
 
     public string? Notes { get; set; }
 

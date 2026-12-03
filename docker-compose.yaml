@@ -1,0 +1,17 @@
+services:
+  app:
+    build:
+      context: .
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
+      ExerciseMediaStorage__RootPath: "/data/media"
+      ExerciseMediaStorage__MaxUploadBytes: "104857600"
+    volumes:
+      - fitness-data:/data
+    restart: unless-stopped
+
+volumes:
+  fitness-data:

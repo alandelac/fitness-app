@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202171518_SpecificExerciseMaterials";
+    public override string LastMigrationId => "20261203183519_WorkoutHistoryLoadSnapshot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -101,6 +101,22 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("LikeRating")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("MediaFileName")
+                    .HasMaxLength(255)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MediaRelativePath")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MediaType")
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("MediaYouTubeVideoId")
+                    .HasMaxLength(20)
+                    .HasColumnType("TEXT");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(150)
@@ -127,6 +143,8 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Exercises", t =>
                     {
                         t.HasCheckConstraint("CK_Exercise_LikeRating", "\"LikeRating\" BETWEEN 1 AND 5");
+
+                        t.HasCheckConstraint("CK_Exercise_Media", "(\"MediaType\" IS NULL AND \"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NULL) OR (\"MediaType\" = 'Photo' AND \"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR (\"MediaType\" = 'Video' AND ((\"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR (\"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NOT NULL)))");
 
                         t.HasCheckConstraint("CK_Exercise_TargetDuration", "\"TargetDurationSeconds\" IS NULL OR \"TargetDurationSeconds\" > 0");
 
@@ -164,6 +182,21 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ExerciseId")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("ExerciseNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FocusGroupNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("LikeRatingAtLog")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(3);
+
                 b.Property<string>("Notes")
                     .HasMaxLength(2000)
                     .HasColumnType("TEXT");
@@ -183,6 +216,8 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("ExerciseLogs", t =>
                     {
+                        t.HasCheckConstraint("CK_ExerciseLog_LikeRatingAtLog", "\"LikeRatingAtLog\" BETWEEN 1 AND 5");
+
                         t.HasCheckConstraint("CK_ExerciseLog_OrderInSession", "\"OrderInSession\" >= 1");
                     });
             });
@@ -194,6 +229,15 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("EquipmentItemId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("DisplayNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LoadDescriptionAtLog")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
                 b.HasKey("ExerciseLogId", "EquipmentItemId");
 

@@ -11,15 +11,98 @@ A cross-platform fitness application hosted by the repository owner.
 
 ## Database
 
-The application uses EF Core with SQLite. The schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises belong to a focus group, have a 1-5 like rating, and can associate with one or more active inventory items. Their planned targets specify a set count and either reps or duration per set. Completion count and last-performed date are stored on each exercise; they start at zero/empty and will be updated by a future logging feature when a completion is recorded. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration.
+The application uses EF Core with SQLite. The schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises belong to a focus group, have a 1-5 like rating, and can associate with one or more active inventory items. Their planned targets specify a set count and either reps or duration per set. Completion count and last-performed date are stored on each exercise and updated when a completion is recorded. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration. Each exercise can store one optional local photo/video or YouTube video reference.
 
 The Materials page lets users create named material types, then add individual unnamed items under those types. Items can include optional weight/unit or color details; duplicate variations can represent separate inventory items. Removing an item is a logical deletion, so existing workout history remains associated with the original item.
 
-The Exercises page manages the exercise catalog, including planned targets, focus groups, individual active materials, ratings, and stored completion summaries. Material choices show weight/unit or band color when available, and logically deleted inventory items are excluded. Removing an exercise is a logical deletion so future workout history can preserve its association.
+The Exercises page manages the exercise catalog, including planned targets, focus groups, individual active materials, ratings, stored completion summaries, and optional media. The Media column shows `Photo`, `Video`, or `None`. Exercise media can be a JPEG, PNG, WebP, MP4, or WebM file copied to local application storage, or a YouTube URL. Local uploads are limited to 100 MB. Each exercise has one media item; users can replace or remove it in the exercise editor. A future exercise detail page can use the exercise media URL/embed helpers, while media is not displayed on the catalog table.
+
+The Workout page starts a workout by selecting general or focus muscle groups and a default of 6 exercises. General-group selection is synchronized with its focus groups. The generator excludes exercises performed today and never selects the same exercise twice. It weights focus groups and exercises by completion count, recency, and exercise likeness, so rarely and long-unperformed exercises receive more weight. A focus group may appear more than once, and a small or underrepresented pool degrades to the available unique exercises.
+
+After generation, the summary can be regenerated or accepted. The active workout table tracks done exercises and allows changes to materials, set count, repetitions or duration, and likeness. Details open the existing exercise description/media when available. Ending a workout saves only done exercises; it creates one workout session and historical exercise logs/sets/equipment links. Completion counters and last-performed dates advance once per completed exercise. Material and likeness edits are applied to the catalog for future sessions, but the completed workout keeps the original likeness and material snapshot. Exercise name, focus group, and material display/load details are also snapshotted for history, so later catalog edits do not rewrite older records. The History page shows completed sessions newest first, with ordered exercise logs and summaries of matching set metrics. Set/repetition/duration edits are saved as the actual completed set values and become future planning targets.
 
 The Settings page manages general muscle groups and focus groups. Each focus group belongs to one general group, and exercises are associated only with focus groups. Removing a focus group is logical so existing exercises and workout history retain that association; creating a focus group with the same name restores the existing record and its original general-group association. A general group can be deleted only after its focus groups are removed.
 
 The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment. On startup, the app automatically applies pending EF Core migrations before serving requests. The configured database must be writable; startup fails if a migration cannot be applied.
+
+## Docker deployment
+
+Install Docker Desktop on Windows 11 and use its Linux-container configuration. The repository includes `Dockerfile` and `docker-compose.yaml` for building and running the app directly from the repository:
+
+```sh
+docker compose up --build
+```
+
+Open [http://localhost:8080](http://localhost:8080). Compose mounts a named volume at `/data`, and the app stores its SQLite database at `/data/fitness.db`. The volume survives container rebuilds and `docker compose down`; `docker compose down --volumes` removes it and permanently deletes the database.
+
+Compose also stores exercise media at `/data/media`, so local photos and videos persist across container replacement. The storage root and 100 MB upload limit are configurable with `ExerciseMediaStorage__RootPath` and `ExerciseMediaStorage__MaxUploadBytes`.
+
+### Build in the repository, run from another folder
+
+To keep deployment files and container data outside the repository, build a tagged image from the repository first. Run this command from the repository root whenever you want to build or update the app image:
+
+```powershell
+docker build -t fitness-app:local .
+```
+
+In your separate containers directory, create a `fitness-app` folder and save the following as `docker-compose.yaml` in that folder:
+
+```yaml
+services:
+  app:
+    image: fitness-app:local
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
+      ExerciseMediaStorage__RootPath: "/data/media"
+      ExerciseMediaStorage__MaxUploadBytes: "104857600"
+    volumes:
+      - fitness-data:/data
+    restart: unless-stopped
+
+volumes:
+  fitness-data:
+    name: fitness-data
+```
+
+Run the app from that external folder:
+
+```powershell
+docker compose up -d
+```
+
+The image is stored in Docker Desktop's local image store under the `fitness-app:local` tag. The external Compose file uses that image and a named `fitness-data` volume for `/data/fitness.db`; this database is separate from the repository database and persists when the container is replaced. The image tag must match in both the build command and Compose file.
+
+When you add features or otherwise change the app, rebuild the image from the repository, then recreate the external Compose service so it uses the newly built image:
+
+```powershell
+# From the repository root
+docker build -t fitness-app:local .
+
+# From the external containers\fitness-app folder
+docker compose up -d --force-recreate
+```
+
+`docker compose restart` only restarts the existing container and does not replace it with a newly built image. `docker compose down` stops and removes the container without deleting the named database volume. Do not use `docker compose down --volumes` if you want to keep the Docker database.
+
+To follow logs or stop the external deployment, run these from its folder:
+
+```powershell
+docker compose logs --follow
+docker compose down
+```
+
+To back up the SQLite file consistently, stop the app, copy the file from its container to the current directory, then start the app again:
+
+```powershell
+docker compose stop app
+docker compose cp app:/data/fitness.db fitness-backup.db
+docker compose start app
+```
+
+Move `fitness-backup.db` to a safe location outside the repository. No application secrets or machine-specific host paths are needed for this Compose setup.
 
 Install the EF command-line tool if needed to manage migrations:
 

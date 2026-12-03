@@ -52,6 +52,10 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 .HasMaxLength(150)
                 .IsRequired();
             entity.Property(exercise => exercise.Description).HasMaxLength(1000);
+            entity.Property(exercise => exercise.MediaType).HasConversion<string>().HasMaxLength(10);
+            entity.Property(exercise => exercise.MediaFileName).HasMaxLength(255);
+            entity.Property(exercise => exercise.MediaRelativePath).HasMaxLength(500);
+            entity.Property(exercise => exercise.MediaYouTubeVideoId).HasMaxLength(20);
             entity.Property(exercise => exercise.TotalTimesDone).HasDefaultValue(0);
             entity.ToTable(table =>
             {
@@ -75,6 +79,13 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 table.HasCheckConstraint(
                     "CK_Exercise_TotalTimesDone",
                     "\"TotalTimesDone\" >= 0");
+                table.HasCheckConstraint(
+                    "CK_Exercise_Media",
+                    "(\"MediaType\" IS NULL AND \"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaType\" = 'Photo' AND \"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaType\" = 'Video' AND " +
+                    "((\"MediaFileName\" IS NOT NULL AND \"MediaRelativePath\" IS NOT NULL AND \"MediaYouTubeVideoId\" IS NULL) OR " +
+                    "(\"MediaFileName\" IS NULL AND \"MediaRelativePath\" IS NULL AND \"MediaYouTubeVideoId\" IS NOT NULL)))");
             });
             entity.HasIndex(exercise => new { exercise.FocusMuscleGroupId, exercise.Name });
             entity.HasOne(exercise => exercise.FocusMuscleGroup)
@@ -136,10 +147,19 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
         modelBuilder.Entity<ExerciseLog>(entity =>
         {
+            entity.Property(log => log.ExerciseNameAtLog).HasMaxLength(150).IsRequired();
+            entity.Property(log => log.FocusGroupNameAtLog).HasMaxLength(100).IsRequired();
             entity.Property(log => log.Notes).HasMaxLength(2000);
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_ExerciseLog_OrderInSession",
-                "\"OrderInSession\" >= 1"));
+            entity.Property(log => log.LikeRatingAtLog).HasDefaultValue(3);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_ExerciseLog_OrderInSession",
+                    "\"OrderInSession\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_ExerciseLog_LikeRatingAtLog",
+                    "\"LikeRatingAtLog\" BETWEEN 1 AND 5");
+            });
             entity.HasIndex(log => new { log.WorkoutSessionId, log.OrderInSession }).IsUnique();
             entity.HasIndex(log => new { log.ExerciseId, log.WorkoutSessionId });
             entity.HasOne(log => log.WorkoutSession)
@@ -186,6 +206,8 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
         modelBuilder.Entity<ExerciseLogEquipment>(entity =>
         {
+            entity.Property(link => link.DisplayNameAtLog).HasMaxLength(200).IsRequired();
+            entity.Property(link => link.LoadDescriptionAtLog).HasMaxLength(100);
             entity.HasKey(link => new { link.ExerciseLogId, link.EquipmentItemId });
             entity.HasOne(link => link.ExerciseLog)
                 .WithMany(log => log.EquipmentUsed)

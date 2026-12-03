@@ -1,10 +1,13 @@
 using FitnessApp.Data;
 using FitnessApp.Models;
 using FitnessApp.Pages;
+using FitnessApp.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FitnessApp.Tests;
 
@@ -366,6 +369,193 @@ public class ExercisesPageTests
         Assert.Equal("3 × 10 reps", ExercisesModel.FormatTarget(result));
     }
 
+    [Fact]
+    public async Task Save_stores_normalized_youtube_media()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        var mediaService = CreateMediaService();
+        var page = new ExercisesModel(context, mediaService)
+        {
+            Input = new ExercisesModel.ExerciseInput
+            {
+                Name = "Push-up",
+                FocusMuscleGroupId = focusGroup.Id,
+                TargetSetCount = 3,
+                TargetType = "reps",
+                TargetValue = 12
+            },
+            YouTubeUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        };
+
+        var result = await page.OnPostSaveAsync(null, null);
+
+        Assert.IsType<RedirectToPageResult>(result);
+        var saved = await context.Exercises.SingleAsync();
+        Assert.Equal(ExerciseMediaType.Video, saved.MediaType);
+        Assert.Equal("dQw4w9WgXcQ", saved.MediaYouTubeVideoId);
+        Assert.Null(saved.MediaRelativePath);
+        Assert.Equal("Video", ExercisesModel.FormatMedia(saved));
+        Assert.Equal(
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            mediaService.GetYouTubeEmbedUrl(saved));
+    }
+
+    [Fact]
+    public async Task Save_copies_local_photo_and_stores_relative_media_path()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"fitness-media-{Guid.NewGuid():N}");
+        var mediaService = CreateMediaService(tempDirectory);
+        await using var stream = new MemoryStream([1, 2, 3, 4]);
+        var page = new ExercisesModel(context, mediaService)
+        {
+            Input = new ExercisesModel.ExerciseInput
+            {
+                Name = "Photo squat",
+                FocusMuscleGroupId = focusGroup.Id,
+                TargetSetCount = 3,
+                TargetType = "reps",
+                TargetValue = 10
+            },
+            MediaFile = new FormFile(stream, 0, stream.Length, "MediaFile", "form.jpg")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "image/jpeg"
+            }
+        };
+
+        var result = await page.OnPostSaveAsync(null, null);
+
+        Assert.IsType<RedirectToPageResult>(result);
+        var saved = await context.Exercises.SingleAsync();
+        Assert.Equal(ExerciseMediaType.Photo, saved.MediaType);
+        Assert.Equal("form.jpg", saved.MediaFileName);
+        Assert.NotNull(saved.MediaRelativePath);
+        Assert.Null(saved.MediaYouTubeVideoId);
+        Assert.Equal("Photo", ExercisesModel.FormatMedia(saved));
+        Assert.True(File.Exists(mediaService.GetFullPath(saved.MediaRelativePath!)));
+        Directory.Delete(tempDirectory, true);
+    }
+
+    [Fact]
+    public async Task Save_rejects_invalid_youtube_and_mutually_exclusive_media()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        await using var stream = new MemoryStream([1, 2, 3]);
+        var page = new ExercisesModel(context, CreateMediaService())
+        {
+            Input = new ExercisesModel.ExerciseInput
+            {
+                Name = "Invalid media",
+                FocusMuscleGroupId = focusGroup.Id,
+                TargetSetCount = 1,
+                TargetType = "reps",
+                TargetValue = 10
+            },
+            YouTubeUrl = "https://example.com/not-youtube",
+            MediaFile = new FormFile(stream, 0, stream.Length, "MediaFile", "photo.jpg")
+            {
+                Headers = new HeaderDictionary(),
+                ContentType = "image/jpeg"
+            }
+        };
+
+        var result = await page.OnPostSaveAsync(null, null);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Empty(await context.Exercises.ToListAsync());
+        Assert.Contains(page.ModelState["MediaFile"]!.Errors, error =>
+            error.ErrorMessage == "Choose a local file or a YouTube URL, not both.");
+    }
+
+    [Fact]
+    public async Task Save_removes_existing_local_media()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var focusGroup = await CreateFocusGroupAsync(context);
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"fitness-media-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        var relativePath = "exercises/1/old.jpg";
+        var fullPath = Path.Combine(tempDirectory, "exercises", "1", "old.jpg");
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        await File.WriteAllBytesAsync(fullPath, [1, 2, 3]);
+
+        var exercise = new Exercise
+        {
+            Name = "Squat",
+            FocusMuscleGroup = focusGroup,
+            LikeRating = 3,
+            MediaType = ExerciseMediaType.Photo,
+            MediaFileName = "old.jpg",
+            MediaRelativePath = relativePath
+        };
+        context.Exercises.Add(exercise);
+        await context.SaveChangesAsync();
+        var mediaService = CreateMediaService(tempDirectory);
+        var page = new ExercisesModel(context, mediaService)
+        {
+            Input = new ExercisesModel.ExerciseInput
+            {
+                Id = exercise.Id,
+                Name = "Squat",
+                FocusMuscleGroupId = focusGroup.Id,
+                TargetSetCount = 3,
+                TargetType = "reps",
+                TargetValue = 12
+            },
+            RemoveMedia = true
+        };
+
+        var result = await page.OnPostSaveAsync(null, null);
+
+        Assert.IsType<RedirectToPageResult>(result);
+        context.ChangeTracker.Clear();
+        var saved = await context.Exercises.SingleAsync();
+        Assert.Null(saved.MediaType);
+        Assert.Null(saved.MediaFileName);
+        Assert.Null(saved.MediaRelativePath);
+        Assert.Null(saved.MediaYouTubeVideoId);
+        Assert.Equal("None", ExercisesModel.FormatMedia(saved));
+        Assert.False(File.Exists(fullPath));
+        Directory.Delete(tempDirectory, true);
+    }
+
+    [Fact]
+    public async Task Media_service_validates_upload_and_normalizes_supported_youtube_urls()
+    {
+        var tempDirectory = Path.Combine(Path.GetTempPath(), $"fitness-media-{Guid.NewGuid():N}");
+        var service = CreateMediaService(tempDirectory);
+        await using var photoStream = new MemoryStream([1, 2, 3]);
+        var photo = new FormFile(photoStream, 0, photoStream.Length, "MediaFile", "photo.webp")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "image/webp"
+        };
+
+        Assert.True(service.TryValidateUpload(photo, out var photoType, out var photoError));
+        Assert.Equal(ExerciseMediaType.Photo, photoType);
+        Assert.Empty(photoError);
+        Assert.True(service.TryNormalizeYouTubeUrl(
+            "https://youtu.be/dQw4w9WgXcQ",
+            out var videoId,
+            out var youtubeError));
+        Assert.Equal("dQw4w9WgXcQ", videoId);
+        Assert.Empty(youtubeError);
+        Assert.False(service.TryNormalizeYouTubeUrl(
+            "https://example.com/watch?v=dQw4w9WgXcQ",
+            out var invalidVideoId,
+            out var invalidYoutubeError));
+        Assert.Empty(invalidVideoId);
+        Assert.NotEmpty(invalidYoutubeError);
+    }
+
     private static async Task<FocusMuscleGroup> CreateFocusGroupAsync(FitnessDbContext context)
     {
         var focusGroup = new FocusMuscleGroup
@@ -376,6 +566,14 @@ public class ExercisesPageTests
         context.FocusMuscleGroups.Add(focusGroup);
         await context.SaveChangesAsync();
         return focusGroup;
+    }
+
+    private static ExerciseMediaService CreateMediaService(string? rootPath = null)
+    {
+        return new ExerciseMediaService(Options.Create(new ExerciseMediaStorageOptions
+        {
+            RootPath = rootPath ?? Path.Combine(Path.GetTempPath(), $"fitness-media-{Guid.NewGuid():N}")
+        }));
     }
 
     private static SqliteConnection CreateConnection()

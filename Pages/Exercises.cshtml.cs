@@ -1,14 +1,21 @@
 using System.ComponentModel.DataAnnotations;
 using FitnessApp.Data;
 using FitnessApp.Models;
+using FitnessApp.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace FitnessApp.Pages;
 
-public class ExercisesModel(FitnessDbContext db) : PageModel
+public class ExercisesModel(
+    FitnessDbContext db,
+    ExerciseMediaService? mediaService = null) : PageModel
 {
+    private readonly ExerciseMediaService _mediaService = mediaService ??
+        new ExerciseMediaService(Microsoft.Extensions.Options.Options.Create(
+            new ExerciseMediaStorageOptions()));
+
     public IReadOnlyList<Exercise> Items { get; private set; } = [];
 
     public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
@@ -23,6 +30,15 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
 
     [BindProperty]
     public ExerciseInput Input { get; set; } = new();
+
+    [BindProperty]
+    public IFormFile? MediaFile { get; set; }
+
+    [BindProperty]
+    public string? YouTubeUrl { get; set; }
+
+    [BindProperty]
+    public bool RemoveMedia { get; set; }
 
     public async Task OnGetAsync(string? search, string? sort)
     {
@@ -87,6 +103,36 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
             AddInputError("Input.EquipmentItemIds", "Choose valid active materials.");
         }
 
+        ExerciseMediaType? uploadedMediaType = null;
+        var youTubeVideoId = string.Empty;
+        if (RemoveMedia && (MediaFile is not null || !string.IsNullOrWhiteSpace(YouTubeUrl)))
+        {
+            AddInputError("RemoveMedia", "Choose to remove media or add replacement media, not both.");
+        }
+        else if (MediaFile is not null && !string.IsNullOrWhiteSpace(YouTubeUrl))
+        {
+            AddInputError("MediaFile", "Choose a local file or a YouTube URL, not both.");
+        }
+        else if (MediaFile is not null)
+        {
+            if (_mediaService.TryValidateUpload(
+                    MediaFile,
+                    out var mediaType,
+                    out var mediaError))
+            {
+                uploadedMediaType = mediaType;
+            }
+            else
+            {
+                AddInputError("MediaFile", mediaError);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(YouTubeUrl) &&
+                 !_mediaService.TryNormalizeYouTubeUrl(YouTubeUrl, out youTubeVideoId, out var youtubeError))
+        {
+            AddInputError("YouTubeUrl", youtubeError);
+        }
+
         Exercise? exercise = null;
         if (Input.Id is int exerciseId)
         {
@@ -98,6 +144,8 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
                 return NotFound();
             }
         }
+
+        var oldMediaRelativePath = exercise?.MediaRelativePath;
 
         if (!ModelState.IsValid)
         {
@@ -113,6 +161,21 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
         exercise.TargetSetCount = Input.TargetSetCount;
         exercise.TargetReps = targetType == "reps" ? Input.TargetValue : null;
         exercise.TargetDurationSeconds = targetType == "duration" ? Input.TargetValue : null;
+
+        if (RemoveMedia)
+        {
+            exercise.MediaType = null;
+            exercise.MediaFileName = null;
+            exercise.MediaRelativePath = null;
+            exercise.MediaYouTubeVideoId = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(youTubeVideoId))
+        {
+            exercise.MediaType = ExerciseMediaType.Video;
+            exercise.MediaFileName = null;
+            exercise.MediaRelativePath = null;
+            exercise.MediaYouTubeVideoId = youTubeVideoId;
+        }
 
         var selectedEquipmentItemIds = equipmentItemIds.ToHashSet();
         foreach (var link in exercise.RequiredEquipment
@@ -136,6 +199,41 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
         }
 
         await db.SaveChangesAsync();
+
+        if (uploadedMediaType is ExerciseMediaType uploadedType && MediaFile is not null)
+        {
+            var (relativePath, fileName) = await _mediaService.SaveUploadAsync(
+                exercise.Id,
+                MediaFile,
+                uploadedType);
+            exercise.MediaType = uploadedType;
+            exercise.MediaFileName = fileName;
+            exercise.MediaRelativePath = relativePath;
+            exercise.MediaYouTubeVideoId = null;
+            await db.SaveChangesAsync();
+
+            if (oldMediaRelativePath is not null &&
+                !oldMediaRelativePath.Equals(relativePath, StringComparison.OrdinalIgnoreCase))
+            {
+                var oldExercise = new Exercise
+                {
+                    Name = exercise.Name,
+                    MediaRelativePath = oldMediaRelativePath
+                };
+                _mediaService.DeleteLocalMedia(oldExercise);
+            }
+        }
+        else if ((RemoveMedia || (!string.IsNullOrWhiteSpace(youTubeVideoId) && oldMediaRelativePath is not null)) &&
+                 oldMediaRelativePath is not null)
+        {
+            var oldExercise = new Exercise
+            {
+                Name = exercise.Name,
+                MediaRelativePath = oldMediaRelativePath
+            };
+            _mediaService.DeleteLocalMedia(oldExercise);
+        }
+
         return RedirectToPage("/Exercises", new { search = Search, sort = SortOrder });
     }
 
@@ -172,6 +270,14 @@ public class ExercisesModel(FitnessDbContext db) : PageModel
 
         return "Not set";
     }
+
+    public static string FormatMedia(Exercise exercise) =>
+        exercise.MediaType switch
+        {
+            ExerciseMediaType.Photo => "Photo",
+            ExerciseMediaType.Video => "Video",
+            _ => "None"
+        };
 
     public static string FormatEquipmentItem(EquipmentItem item)
     {

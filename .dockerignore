@@ -1,0 +1,10 @@
+.git
+.vs
+.vscode
+bin
+obj
+FitnessApp.Tests
+issues
+*.db
+*.db-shm
+*.db-wal
