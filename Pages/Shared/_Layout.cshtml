@@ -1,4 +1,18 @@
-﻿<!DOCTYPE html>
+@using FitnessApp.Helpers
+@{
+    var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
+    var navItems = new (string Page, string Label)[]
+    {
+        ("/Index", "Home"),
+        ("/Workout", "Workout"),
+        ("/History", "History"),
+        ("/Statistics", "Statistics"),
+        ("/Exercises", "Exercises"),
+        ("/Materials", "Materials"),
+        ("/Settings", "Settings")
+    };
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -20,27 +34,13 @@
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Workout">Workout</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/History">History</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Statistics">Statistics</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Exercises">Exercises</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Materials">Materials</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Settings">Settings</a>
-                        </li>
+                        @foreach (var item in navItems)
+                        {
+                            var isActive = NavbarHelper.IsActivePage(currentPage, item.Page);
+                            <li class="nav-item">
+                                <a class="@NavbarHelper.GetNavLinkClass(currentPage, item.Page)" asp-area="" asp-page="@item.Page" aria-current="@(isActive ? "page" : null)">@item.Label</a>
+                            </li>
+                        }
                     </ul>
                 </div>
             </div>
