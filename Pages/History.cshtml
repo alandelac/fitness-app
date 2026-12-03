@@ -1,0 +1,104 @@
+@page
+@model HistoryModel
+@{
+    ViewData["Title"] = "History";
+}
+
+<div class="mb-4">
+    <h1 class="mb-1">Workout history</h1>
+    <p class="text-muted mb-0">Completed sessions and their recorded exercises and sets.</p>
+</div>
+
+@if (Model.Sessions.Count == 0)
+{
+    <div class="card border-0 bg-light">
+        <div class="card-body text-center py-5">
+            <h2 class="h5">No workout history yet</h2>
+            <p class="text-muted mb-0">Completed workouts will appear here.</p>
+        </div>
+    </div>
+}
+else
+{
+    @foreach (var session in Model.Sessions)
+    {
+        var performedAtUtc = DateTime.SpecifyKind(session.PerformedAtUtc, DateTimeKind.Utc);
+        <section class="card mb-4" aria-labelledby="session-@session.Id">
+            <div class="card-header">
+                <h2 class="h5 mb-0" id="session-@session.Id">
+                    <time datetime="@performedAtUtc.ToString("O")">
+                        @performedAtUtc.ToLocalTime().ToString("g")
+                    </time>
+                </h2>
+            </div>
+            <div class="card-body">
+                @if (session.ExerciseLogs.Count == 0)
+                {
+                    <p class="text-muted mb-0">No exercises were recorded for this session.</p>
+                }
+                else
+                {
+                    @foreach (var log in session.ExerciseLogs)
+                    {
+                        <section class="mb-4">
+                            <h3 class="h6 mb-1">@log.OrderInSession. @log.ExerciseNameAtLog</h3>
+                            <div class="small text-muted mb-2">
+                                @log.FocusGroupNameAtLog
+                                <span class="mx-1">·</span>
+                                Rating: @log.LikeRatingAtLog/5
+                                <span class="mx-1">·</span>
+                                Materials: @(log.EquipmentUsed.Count == 0
+                                    ? "—"
+                                    : string.Join(", ", log.EquipmentUsed.Select(link => link.DisplayNameAtLog)))
+                            </div>
+                            @if (log.Sets.Count == 0)
+                            {
+                                <p class="small text-muted mb-0">No sets were recorded.</p>
+                            }
+                            else
+                            {
+                                var setSummaries = HistoryModel.SummarizeSets(log.Sets);
+                                var materialLoads = log.EquipmentUsed
+                                    .Where(link => !string.IsNullOrWhiteSpace(link.LoadDescriptionAtLog))
+                                    .Select(link => link.LoadDescriptionAtLog!)
+                                    .Distinct()
+                                    .ToList();
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-striped align-middle mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Sets</th>
+                                                <th scope="col">Reps per set</th>
+                                                <th scope="col">Weight / resistance</th>
+                                                <th scope="col">Duration per set</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var summary in setSummaries)
+                                            {
+                                                <tr>
+                                                    <td>@summary.SetCount</td>
+                                                    <td>@(summary.Reps?.ToString() ?? "—")</td>
+                                                    <td>
+                                                        @(summary.WeightValue.HasValue
+                                                            ? $"{summary.WeightValue.Value:g} {summary.WeightUnit}"
+                                                            : materialLoads.Count > 0
+                                                                ? string.Join(", ", materialLoads)
+                                                                : "—")
+                                                    </td>
+                                                    <td>@(summary.DurationSeconds.HasValue
+                                                        ? $"{summary.DurationSeconds} sec"
+                                                        : "—")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </section>
+                    }
+                }
+            </div>
+        </section>
+    }
+}
