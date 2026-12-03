@@ -14,6 +14,8 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
     public string Section { get; private set; } = GeneralSection;
 
+    public string SortOrder { get; private set; } = "general";
+
     public IReadOnlyList<MuscleGroup> GeneralGroups { get; private set; } = [];
 
     public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
@@ -30,11 +32,12 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
     public FocusGroupInput FocusInput { get; set; } = new();
 
-    public async Task OnGetAsync(string? section = null, bool focusGroupRestored = false)
+    public async Task OnGetAsync(string? section = null, string? sort = null, bool focusGroupRestored = false)
     {
         Section = NormalizeSection(section);
+        SortOrder = NormalizeSort(sort);
         FocusGroupRestored = focusGroupRestored;
-        await LoadPageAsync();
+        await LoadPageAsync(SortOrder);
     }
 
     public async Task<IActionResult> OnPostSaveGeneralAsync([Bind(Prefix = "GeneralInput")] GeneralGroupInput input)
@@ -107,9 +110,12 @@ public class SettingsModel(FitnessDbContext db) : PageModel
         return RedirectToPage("/Settings", new { section = GeneralSection });
     }
 
-    public async Task<IActionResult> OnPostSaveFocusAsync([Bind(Prefix = "FocusInput")] FocusGroupInput input)
+    public async Task<IActionResult> OnPostSaveFocusAsync(
+        [Bind(Prefix = "FocusInput")] FocusGroupInput input,
+        string? sort = null)
     {
         Section = FocusSection;
+        SortOrder = NormalizeSort(sort);
         ShowFocusEditor = true;
         FocusInput = input;
         IgnoreInputValidationErrors(nameof(FocusInput));
@@ -144,7 +150,7 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
         if (!ModelState.IsValid)
         {
-            await LoadPageAsync();
+            await LoadPageAsync(SortOrder);
             return Page();
         }
 
@@ -152,7 +158,7 @@ public class SettingsModel(FitnessDbContext db) : PageModel
         {
             existingGroup.IsDeleted = false;
             await db.SaveChangesAsync();
-            return RedirectToPage("/Settings", new { section = FocusSection, focusGroupRestored = true });
+            return RedirectToPage("/Settings", new { section = FocusSection, sort = SortOrder, focusGroupRestored = true });
         }
 
         groupToSave ??= new FocusMuscleGroup { Name = name };
@@ -164,12 +170,13 @@ public class SettingsModel(FitnessDbContext db) : PageModel
         }
 
         await db.SaveChangesAsync();
-        return RedirectToPage("/Settings", new { section = FocusSection });
+        return RedirectToPage("/Settings", new { section = FocusSection, sort = SortOrder });
     }
 
-    public async Task<IActionResult> OnPostDeleteFocusAsync(int id)
+    public async Task<IActionResult> OnPostDeleteFocusAsync(int id, string? sort = null)
     {
         Section = FocusSection;
+        SortOrder = NormalizeSort(sort);
         IgnoreInputValidationErrors();
 
         var group = await db.FocusMuscleGroups
@@ -181,22 +188,44 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
         group.IsDeleted = true;
         await db.SaveChangesAsync();
-        return RedirectToPage("/Settings", new { section = FocusSection });
+        return RedirectToPage("/Settings", new { section = FocusSection, sort = SortOrder });
     }
 
-    private async Task LoadPageAsync()
+    private async Task LoadPageAsync(string? sort = null)
     {
         GeneralGroups = await db.MuscleGroups
             .Include(group => group.FocusGroups)
             .OrderBy(group => group.Name)
             .ToListAsync();
         AvailableGeneralGroups = GeneralGroups;
-        FocusGroups = await db.FocusMuscleGroups
+        IQueryable<FocusMuscleGroup> focusGroups = db.FocusMuscleGroups
             .Where(group => !group.IsDeleted)
-            .Include(group => group.MuscleGroup)
-            .OrderBy(group => group.MuscleGroup.Name)
-            .ThenBy(group => group.Name)
-            .ToListAsync();
+            .Include(group => group.MuscleGroup);
+
+        SortOrder = NormalizeSort(sort);
+        FocusGroups = SortOrder switch
+        {
+            "general_desc" => await focusGroups
+                .OrderByDescending(group => group.MuscleGroup.Name)
+                .ThenBy(group => group.Name)
+                .ThenBy(group => group.Id)
+                .ToListAsync(),
+            "focus" => await focusGroups
+                .OrderBy(group => group.Name)
+                .ThenBy(group => group.MuscleGroup.Name)
+                .ThenBy(group => group.Id)
+                .ToListAsync(),
+            "focus_desc" => await focusGroups
+                .OrderByDescending(group => group.Name)
+                .ThenBy(group => group.MuscleGroup.Name)
+                .ThenBy(group => group.Id)
+                .ToListAsync(),
+            _ => await focusGroups
+                .OrderBy(group => group.MuscleGroup.Name)
+                .ThenBy(group => group.Name)
+                .ThenBy(group => group.Id)
+                .ToListAsync()
+        };
     }
 
     private void IgnoreInputValidationErrors(string? inputToKeep = null)
@@ -241,6 +270,15 @@ public class SettingsModel(FitnessDbContext db) : PageModel
         string.Equals(section, FocusSection, StringComparison.OrdinalIgnoreCase)
             ? FocusSection
             : GeneralSection;
+
+    private static string NormalizeSort(string? sort) =>
+        sort?.ToLowerInvariant() switch
+        {
+            "general_desc" => "general_desc",
+            "focus" => "focus",
+            "focus_desc" => "focus_desc",
+            _ => "general"
+        };
 
     public class GeneralGroupInput
     {

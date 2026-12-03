@@ -30,6 +30,35 @@ public class SettingsPageTests
     }
 
     [Fact]
+    public async Task Get_sorts_focus_groups_by_general_group_and_focus_name()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var arms = new MuscleGroup { Name = "Arms" };
+        var legs = new MuscleGroup { Name = "Legs" };
+        context.FocusMuscleGroups.AddRange(
+            new FocusMuscleGroup { Name = "Triceps", MuscleGroup = arms },
+            new FocusMuscleGroup { Name = "Calves", MuscleGroup = legs },
+            new FocusMuscleGroup { Name = "Biceps", MuscleGroup = arms });
+        await context.SaveChangesAsync();
+
+        var page = new SettingsModel(context);
+        await page.OnGetAsync(SettingsModel.FocusSection);
+
+        Assert.Equal("general", page.SortOrder);
+        Assert.Equal(new[] { "Biceps", "Triceps", "Calves" }, page.FocusGroups.Select(group => group.Name));
+
+        await page.OnGetAsync(SettingsModel.FocusSection, "focus");
+        Assert.Equal(new[] { "Biceps", "Calves", "Triceps" }, page.FocusGroups.Select(group => group.Name));
+
+        await page.OnGetAsync(SettingsModel.FocusSection, "general_desc");
+        Assert.Equal(new[] { "Calves", "Biceps", "Triceps" }, page.FocusGroups.Select(group => group.Name));
+
+        await page.OnGetAsync(SettingsModel.FocusSection, "focus_desc");
+        Assert.Equal(new[] { "Triceps", "Calves", "Biceps" }, page.FocusGroups.Select(group => group.Name));
+    }
+
+    [Fact]
     public async Task Save_trims_names_and_links_focus_group_to_general_group()
     {
         using var connection = CreateConnection();
