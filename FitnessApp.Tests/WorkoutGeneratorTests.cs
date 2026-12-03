@@ -1,0 +1,106 @@
+using FitnessApp.Models;
+using FitnessApp.Services;
+
+namespace FitnessApp.Tests;
+
+public class WorkoutGeneratorTests
+{
+    [Fact]
+    public void Generate_excludes_same_day_and_duplicate_exercises()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Upper" };
+        var focus = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Chest",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var exercises = new[]
+        {
+            CreateExercise(1, focus, "Push-up", 0, now),
+            CreateExercise(2, focus, "Bench press", 4, now.AddDays(-10))
+        };
+
+        var generated = new WorkoutGenerator(new Random(42)).Generate(
+            exercises,
+            [focus],
+            [focus.Id],
+            6,
+            now);
+
+        Assert.Single(generated);
+        Assert.Equal(2, generated[0].Id);
+    }
+
+    [Fact]
+    public void Generate_reaches_small_pool_without_duplicates()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Full body" };
+        var focus = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Legs",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var exercises = new[]
+        {
+            CreateExercise(1, focus, "Squat", 2, now.AddDays(-20)),
+            CreateExercise(2, focus, "Lunge", 1, now.AddDays(-30)),
+            CreateExercise(3, focus, "Leg curl", 5, now.AddDays(-5))
+        };
+
+        var generated = new WorkoutGenerator(new Random(7)).Generate(
+            exercises,
+            [focus],
+            [focus.Id],
+            6,
+            now);
+
+        Assert.Equal(3, generated.Count);
+        Assert.Equal(3, generated.Select(exercise => exercise.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Less_performed_exercise_has_more_weight()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Upper" };
+        var focus = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Back",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var rare = CreateExercise(1, focus, "Row", 0, null, 5);
+        var frequent = CreateExercise(2, focus, "Pulldown", 100, null, 1);
+
+        Assert.True(
+            WorkoutGenerator.GetExerciseWeight(rare, now) >
+            WorkoutGenerator.GetExerciseWeight(frequent, now));
+    }
+
+    private static Exercise CreateExercise(
+        int id,
+        FocusMuscleGroup focus,
+        string name,
+        int totalTimesDone,
+        DateTime? lastPerformed,
+        int likeRating = 3)
+    {
+        return new Exercise
+        {
+            Id = id,
+            Name = name,
+            FocusMuscleGroupId = focus.Id,
+            FocusMuscleGroup = focus,
+            TotalTimesDone = totalTimesDone,
+            LastPerformedAtUtc = lastPerformed,
+            LikeRating = likeRating
+        };
+    }
+}

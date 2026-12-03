@@ -148,9 +148,16 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
         modelBuilder.Entity<ExerciseLog>(entity =>
         {
             entity.Property(log => log.Notes).HasMaxLength(2000);
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_ExerciseLog_OrderInSession",
-                "\"OrderInSession\" >= 1"));
+            entity.Property(log => log.LikeRatingAtLog).HasDefaultValue(3);
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_ExerciseLog_OrderInSession",
+                    "\"OrderInSession\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_ExerciseLog_LikeRatingAtLog",
+                    "\"LikeRatingAtLog\" BETWEEN 1 AND 5");
+            });
             entity.HasIndex(log => new { log.WorkoutSessionId, log.OrderInSession }).IsUnique();
             entity.HasIndex(log => new { log.ExerciseId, log.WorkoutSessionId });
             entity.HasOne(log => log.WorkoutSession)

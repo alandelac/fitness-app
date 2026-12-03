@@ -1,10 +1,425 @@
+using System.Text.Json;
+using FitnessApp.Data;
+using FitnessApp.Models;
+using FitnessApp.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
 
 namespace FitnessApp.Pages;
 
-public class WorkoutModel : PageModel
+public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator) : PageModel
 {
-    public void OnGet()
+    private const string DraftSessionKey = "Workout.Draft";
+    private const string ActiveSessionKey = "Workout.Active";
+
+    public IReadOnlyList<MuscleGroup> GeneralGroups { get; private set; } = [];
+    public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
+    public IReadOnlyList<EquipmentItem> EquipmentItems { get; private set; } = [];
+    public WorkoutDraft? Draft { get; private set; }
+    public ActiveWorkout? Active { get; private set; }
+    public string? StatusMessage { get; private set; }
+
+    [BindProperty]
+    public WorkoutInput Input { get; set; } = new();
+
+    [BindProperty]
+    public List<ActiveExerciseInput> ActiveExercises { get; set; } = [];
+
+    public async Task OnGetAsync()
     {
+        await LoadPageAsync();
+        StatusMessage = TempData["WorkoutStatus"] as string;
+    }
+
+    public async Task<IActionResult> OnPostGenerateAsync()
+    {
+        var count = Input.ExerciseCount is >= 1 and <= 50 ? Input.ExerciseCount : 6;
+        var selectedFocusIds = Input.SelectedFocusGroupIds?.Distinct().ToArray() ?? [];
+        var validFocusIds = await db.FocusMuscleGroups
+            .Where(group => !group.IsDeleted && selectedFocusIds.Contains(group.Id))
+            .Select(group => group.Id)
+            .ToListAsync();
+        if (validFocusIds.Count == 0)
+        {
+            TempData["WorkoutStatus"] = "Select at least one active focus group.";
+            return RedirectToPage();
+        }
+
+        var exercises = await db.Exercises
+            .AsNoTracking()
+            .Include(exercise => exercise.FocusMuscleGroup)
+            .Include(exercise => exercise.RequiredEquipment)
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
+            .Where(exercise => !exercise.IsDeleted)
+            .ToListAsync();
+        var focusGroups = await db.FocusMuscleGroups
+            .AsNoTracking()
+            .Where(group => !group.IsDeleted)
+            .ToListAsync();
+
+        var generated = workoutGenerator.Generate(
+            exercises,
+            focusGroups,
+            validFocusIds,
+            count,
+            DateTime.UtcNow);
+
+        var draft = new WorkoutDraft
+        {
+            SelectedFocusGroupIds = validFocusIds,
+            ExerciseCount = count,
+            Exercises = generated.Select(exercise => new WorkoutExerciseRow
+            {
+                ExerciseId = exercise.Id,
+                Name = exercise.Name,
+                Description = exercise.Description,
+                FocusName = exercise.FocusMuscleGroup.Name,
+                MediaType = exercise.MediaType?.ToString(),
+                MediaRelativePath = exercise.MediaRelativePath,
+                MediaYouTubeVideoId = exercise.MediaYouTubeVideoId,
+                TargetSetCount = exercise.TargetSetCount,
+                TargetReps = exercise.TargetReps,
+                TargetDurationSeconds = exercise.TargetDurationSeconds,
+                LikeRating = exercise.LikeRating,
+                EquipmentItemIds = exercise.RequiredEquipment.Select(link => link.EquipmentItemId).ToList()
+            }).ToList()
+        };
+
+        SetSession(DraftSessionKey, draft);
+        HttpContext.Session.Remove(ActiveSessionKey);
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostRegenerateAsync()
+    {
+        var draft = GetSession<WorkoutDraft>(DraftSessionKey);
+        if (draft is null)
+        {
+            return RedirectToPage();
+        }
+
+        var exercises = await db.Exercises
+            .AsNoTracking()
+            .Include(exercise => exercise.FocusMuscleGroup)
+            .Include(exercise => exercise.RequiredEquipment)
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
+            .Where(exercise => !exercise.IsDeleted)
+            .ToListAsync();
+        var focusGroups = await db.FocusMuscleGroups
+            .AsNoTracking()
+            .Where(group => !group.IsDeleted)
+            .ToListAsync();
+        var generated = workoutGenerator.Generate(
+            exercises,
+            focusGroups,
+            draft.SelectedFocusGroupIds,
+            draft.ExerciseCount,
+            DateTime.UtcNow);
+
+        draft.Exercises = generated.Select(exercise => new WorkoutExerciseRow
+        {
+            ExerciseId = exercise.Id,
+            Name = exercise.Name,
+            Description = exercise.Description,
+            FocusName = exercise.FocusMuscleGroup.Name,
+            MediaType = exercise.MediaType?.ToString(),
+            MediaRelativePath = exercise.MediaRelativePath,
+            MediaYouTubeVideoId = exercise.MediaYouTubeVideoId,
+            TargetSetCount = exercise.TargetSetCount,
+            TargetReps = exercise.TargetReps,
+            TargetDurationSeconds = exercise.TargetDurationSeconds,
+            LikeRating = exercise.LikeRating,
+            EquipmentItemIds = exercise.RequiredEquipment.Select(link => link.EquipmentItemId).ToList()
+        }).ToList();
+        SetSession(DraftSessionKey, draft);
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostAcceptAsync()
+    {
+        var draft = GetSession<WorkoutDraft>(DraftSessionKey);
+        if (draft is null)
+        {
+            return RedirectToPage();
+        }
+
+        var equipmentItems = await db.EquipmentItems
+            .Include(item => item.EquipmentType)
+            .Where(item => !item.IsDeleted)
+            .ToListAsync();
+
+        var active = new ActiveWorkout
+        {
+            Rows = draft.Exercises.Select(row => new ActiveExerciseRow
+            {
+                ExerciseId = row.ExerciseId,
+                Name = row.Name,
+                Description = row.Description,
+                FocusName = row.FocusName,
+                MediaType = row.MediaType,
+                MediaRelativePath = row.MediaRelativePath,
+                MediaYouTubeVideoId = row.MediaYouTubeVideoId,
+                TargetSetCount = row.TargetSetCount,
+                TargetReps = row.TargetReps,
+                TargetDurationSeconds = row.TargetDurationSeconds,
+                LikeRating = row.LikeRating,
+                OriginalLikeRating = row.LikeRating,
+                EquipmentItemIds = row.EquipmentItemIds.ToList(),
+                OriginalEquipmentItemIds = row.EquipmentItemIds.ToList()
+            }).ToList()
+        };
+
+        SetSession(ActiveSessionKey, active);
+        HttpContext.Session.Remove(DraftSessionKey);
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostEndAsync()
+    {
+        var active = GetSession<ActiveWorkout>(ActiveSessionKey);
+        if (active is null)
+        {
+            return RedirectToPage();
+        }
+
+        var submitted = ActiveExercises
+            .GroupBy(row => row.ExerciseId)
+            .ToDictionary(group => group.Key, group => group.First());
+        var doneRows = active.Rows
+            .Where(row => submitted.TryGetValue(row.ExerciseId, out var input) && input.Done)
+            .ToList();
+
+        if (doneRows.Count == 0)
+        {
+            TempData["WorkoutStatus"] = "No exercises were marked done, so no workout session was saved.";
+            return RedirectToPage();
+        }
+
+        var performedAtUtc = DateTime.UtcNow;
+        var session = new WorkoutSession { PerformedAtUtc = performedAtUtc };
+        db.WorkoutSessions.Add(session);
+
+        var exerciseIds = doneRows.Select(row => row.ExerciseId).Distinct().ToList();
+        var exercises = await db.Exercises
+            .Include(exercise => exercise.RequiredEquipment)
+            .Where(exercise => exerciseIds.Contains(exercise.Id) && !exercise.IsDeleted)
+            .ToListAsync();
+
+        var order = 1;
+        foreach (var row in doneRows)
+        {
+            var exercise = exercises.Single(item => item.Id == row.ExerciseId);
+            var input = submitted[row.ExerciseId];
+            var setCount = input.TargetSetCount is >= 1 ? input.TargetSetCount.Value : row.TargetSetCount ?? 1;
+            var reps = input.TargetReps is >= 1 ? input.TargetReps : row.TargetReps;
+            var duration = input.TargetDurationSeconds is >= 1 ? input.TargetDurationSeconds : row.TargetDurationSeconds;
+            var selectedEquipmentIds = input.EquipmentItemIds?.Distinct().ToList() ?? row.OriginalEquipmentItemIds;
+            var validEquipmentIds = await db.EquipmentItems
+                .Where(item => !item.IsDeleted && selectedEquipmentIds.Contains(item.Id))
+                .Select(item => item.Id)
+                .ToListAsync();
+            var originalEquipmentIds = await db.EquipmentItems
+                .Where(item => !item.IsDeleted && row.OriginalEquipmentItemIds.Contains(item.Id))
+                .Select(item => item.Id)
+                .ToListAsync();
+            var rating = input.LikeRating is >= 1 and <= 5 ? input.LikeRating.Value : row.OriginalLikeRating;
+
+            var log = new ExerciseLog
+            {
+                Exercise = exercise,
+                OrderInSession = order++,
+                LikeRatingAtLog = row.OriginalLikeRating,
+                EquipmentUsed = originalEquipmentIds
+                    .Select(id => new ExerciseLogEquipment { EquipmentItemId = id })
+                    .ToList(),
+                Sets = Enumerable.Range(1, setCount)
+                    .Select(setNumber => new ExerciseSet
+                    {
+                        SetNumber = setNumber,
+                        Reps = reps,
+                        DurationSeconds = duration
+                    })
+                    .ToList()
+            };
+            session.ExerciseLogs.Add(log);
+
+            exercise.TotalTimesDone++;
+            exercise.LastPerformedAtUtc = performedAtUtc;
+            exercise.LikeRating = rating;
+            exercise.TargetSetCount = setCount;
+            if (reps.HasValue)
+            {
+                exercise.TargetReps = reps;
+                exercise.TargetDurationSeconds = null;
+            }
+            else if (duration.HasValue)
+            {
+                exercise.TargetDurationSeconds = duration;
+                exercise.TargetReps = null;
+            }
+
+            var selectedSet = validEquipmentIds.ToHashSet();
+            foreach (var link in exercise.RequiredEquipment
+                         .Where(link => !selectedSet.Contains(link.EquipmentItemId))
+                         .ToArray())
+            {
+                exercise.RequiredEquipment.Remove(link);
+            }
+            foreach (var equipmentId in validEquipmentIds)
+            {
+                if (!exercise.RequiredEquipment.Any(link => link.EquipmentItemId == equipmentId))
+                {
+                    exercise.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItemId = equipmentId });
+                }
+            }
+        }
+
+        await db.SaveChangesAsync();
+        HttpContext.Session.Remove(ActiveSessionKey);
+        TempData["WorkoutStatus"] = $"Workout saved with {doneRows.Count} completed exercise(s).";
+        return RedirectToPage();
+    }
+
+    private async Task LoadPageAsync()
+    {
+        GeneralGroups = await db.MuscleGroups
+            .AsNoTracking()
+            .Include(group => group.FocusGroups)
+            .Where(group => group.FocusGroups.Any(focus => !focus.IsDeleted))
+            .ToListAsync();
+        FocusGroups = await db.FocusMuscleGroups
+            .AsNoTracking()
+            .Include(group => group.MuscleGroup)
+            .Where(group => !group.IsDeleted)
+            .ToListAsync();
+        EquipmentItems = await db.EquipmentItems
+            .AsNoTracking()
+            .Include(item => item.EquipmentType)
+            .Where(item => !item.IsDeleted)
+            .ToListAsync();
+        Draft = GetSession<WorkoutDraft>(DraftSessionKey);
+        Active = GetSession<ActiveWorkout>(ActiveSessionKey);
+    }
+
+    private T? GetSession<T>(string key) where T : class
+    {
+        var json = HttpContext.Session.GetString(key);
+        return string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<T>(json);
+    }
+
+    private void SetSession<T>(string key, T value)
+    {
+        HttpContext.Session.SetString(key, JsonSerializer.Serialize(value));
+    }
+
+    public static string FormatTarget(WorkoutExerciseRow row)
+    {
+        if (row.TargetSetCount is null)
+        {
+            return "Target not set";
+        }
+        if (row.TargetReps is int reps)
+        {
+            return $"{row.TargetSetCount} × {reps} reps";
+        }
+        if (row.TargetDurationSeconds is int seconds)
+        {
+            if (seconds >= 60 && seconds % 60 == 0)
+            {
+                return $"{row.TargetSetCount} × {seconds / 60} min";
+            }
+            return $"{row.TargetSetCount} × {seconds} sec";
+        }
+        return $"{row.TargetSetCount} sets";
+    }
+
+    public static string FormatEquipment(ActiveExerciseRow row, IReadOnlyList<EquipmentItem> items)
+    {
+        var selected = items
+            .Where(item => row.EquipmentItemIds.Contains(item.Id))
+            .Select(FormatEquipment)
+            .ToList();
+        return selected.Count == 0 ? "—" : string.Join(", ", selected);
+    }
+
+    public static string FormatEquipment(EquipmentItem item)
+    {
+        var typeName = item.EquipmentType?.Name ?? "Material";
+        if (item.WeightValue.HasValue && item.WeightUnit.HasValue)
+        {
+            return $"{typeName} ({item.WeightValue:g} {item.WeightUnit})";
+        }
+        if (!string.IsNullOrWhiteSpace(item.BandColor))
+        {
+            return $"{typeName} ({item.BandColor})";
+        }
+        return typeName;
+    }
+
+    public sealed class WorkoutInput
+    {
+        public int ExerciseCount { get; set; } = 6;
+        public List<int>? SelectedFocusGroupIds { get; set; }
+        public List<int>? SelectedGeneralGroupIds { get; set; }
+    }
+
+    public sealed class ActiveExerciseInput
+    {
+        public int ExerciseId { get; set; }
+        public bool Done { get; set; }
+        public int? TargetSetCount { get; set; }
+        public int? TargetReps { get; set; }
+        public int? TargetDurationSeconds { get; set; }
+        public int? LikeRating { get; set; }
+        public List<int>? EquipmentItemIds { get; set; }
+    }
+
+    public sealed class WorkoutDraft
+    {
+        public List<int> SelectedFocusGroupIds { get; set; } = [];
+        public int ExerciseCount { get; set; } = 6;
+        public List<WorkoutExerciseRow> Exercises { get; set; } = [];
+    }
+
+    public sealed class WorkoutExerciseRow
+    {
+        public int ExerciseId { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public string FocusName { get; set; } = "";
+        public string? MediaType { get; set; }
+        public string? MediaRelativePath { get; set; }
+        public string? MediaYouTubeVideoId { get; set; }
+        public int? TargetSetCount { get; set; }
+        public int? TargetReps { get; set; }
+        public int? TargetDurationSeconds { get; set; }
+        public int LikeRating { get; set; } = 3;
+        public List<int> EquipmentItemIds { get; set; } = [];
+    }
+
+    public sealed class ActiveWorkout
+    {
+        public List<ActiveExerciseRow> Rows { get; set; } = [];
+    }
+
+    public sealed class ActiveExerciseRow
+    {
+        public int ExerciseId { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public string FocusName { get; set; } = "";
+        public string? MediaType { get; set; }
+        public string? MediaRelativePath { get; set; }
+        public string? MediaYouTubeVideoId { get; set; }
+        public int? TargetSetCount { get; set; }
+        public int? TargetReps { get; set; }
+        public int? TargetDurationSeconds { get; set; }
+        public int LikeRating { get; set; } = 3;
+        public int OriginalLikeRating { get; set; } = 3;
+        public List<int> EquipmentItemIds { get; set; } = [];
+        public List<int> OriginalEquipmentItemIds { get; set; } = [];
     }
 }

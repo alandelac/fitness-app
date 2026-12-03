@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203043008_ExerciseMedia";
+    public override string LastMigrationId => "20261203175340_WorkoutExerciseLogRatingSnapshot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -182,6 +182,11 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ExerciseId")
                     .HasColumnType("INTEGER");
 
+                b.Property<int>("LikeRatingAtLog")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(3);
+
                 b.Property<string>("Notes")
                     .HasMaxLength(2000)
                     .HasColumnType("TEXT");
@@ -201,6 +206,8 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("ExerciseLogs", t =>
                     {
+                        t.HasCheckConstraint("CK_ExerciseLog_LikeRatingAtLog", "\"LikeRatingAtLog\" BETWEEN 1 AND 5");
+
                         t.HasCheckConstraint("CK_ExerciseLog_OrderInSession", "\"OrderInSession\" >= 1");
                     });
             });

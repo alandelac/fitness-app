@@ -6,6 +6,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorPages();
+builder.Services.AddSession(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.IsEssential = true;
+});
 builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);
 builder.Services.AddDbContext<FitnessDbContext>(options =>
@@ -13,6 +18,7 @@ builder.Services.AddDbContext<FitnessDbContext>(options =>
 builder.Services.Configure<ExerciseMediaStorageOptions>(
     builder.Configuration.GetSection(ExerciseMediaStorageOptions.SectionName));
 builder.Services.AddSingleton<ExerciseMediaService>();
+builder.Services.AddSingleton<WorkoutGenerator>();
 
 var app = builder.Build();
 
@@ -33,6 +39,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseRouting();
+app.UseSession();
 
 app.UseAuthorization();
 

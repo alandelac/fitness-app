@@ -14,6 +14,8 @@ public class ExerciseLog
 
     public int OrderInSession { get; set; }
 
+    public int LikeRatingAtLog { get; set; } = 3;
+
     public string? Notes { get; set; }
 
     public ICollection<ExerciseSet> Sets { get; set; } = new List<ExerciseSet>();
