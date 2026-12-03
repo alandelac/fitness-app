@@ -11,11 +11,11 @@ A cross-platform fitness application hosted by the repository owner.
 
 ## Database
 
-The application uses EF Core with SQLite. The schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises belong to a focus group, have a 1-5 like rating, and can associate with one or more active inventory items. Their planned targets specify a set count and either reps or duration per set. Completion count and last-performed date are stored on each exercise; they start at zero/empty and will be updated by a future logging feature when a completion is recorded. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration.
+The application uses EF Core with SQLite. The schema stores muscle groups and exercises, reusable equipment types and specific equipment items, workout sessions, exercise history, and per-set metrics. Exercises belong to a focus group, have a 1-5 like rating, and can associate with one or more active inventory items. Their planned targets specify a set count and either reps or duration per set. Completion count and last-performed date are stored on each exercise; they start at zero/empty and will be updated by a future logging feature when a completion is recorded. Weight values always include a unit (`Kilograms` or `Pounds`), and set records can track reps, weight, or duration. Each exercise can store one optional local photo/video or YouTube video reference.
 
 The Materials page lets users create named material types, then add individual unnamed items under those types. Items can include optional weight/unit or color details; duplicate variations can represent separate inventory items. Removing an item is a logical deletion, so existing workout history remains associated with the original item.
 
-The Exercises page manages the exercise catalog, including planned targets, focus groups, individual active materials, ratings, and stored completion summaries. Material choices show weight/unit or band color when available, and logically deleted inventory items are excluded. Removing an exercise is a logical deletion so future workout history can preserve its association.
+The Exercises page manages the exercise catalog, including planned targets, focus groups, individual active materials, ratings, stored completion summaries, and optional media. The Media column shows `Photo`, `Video`, or `None`. Exercise media can be a JPEG, PNG, WebP, MP4, or WebM file copied to local application storage, or a YouTube URL. Local uploads are limited to 100 MB. Each exercise has one media item; users can replace or remove it in the exercise editor. A future exercise detail page can use the exercise media URL/embed helpers, while media is not displayed on the catalog table.
 
 The Settings page manages general muscle groups and focus groups. Each focus group belongs to one general group, and exercises are associated only with focus groups. Removing a focus group is logical so existing exercises and workout history retain that association; creating a focus group with the same name restores the existing record and its original general-group association. A general group can be deleted only after its focus groups are removed.
 
@@ -30,6 +30,8 @@ docker compose up --build
 ```
 
 Open [http://localhost:8080](http://localhost:8080). Compose mounts a named volume at `/data`, and the app stores its SQLite database at `/data/fitness.db`. The volume survives container rebuilds and `docker compose down`; `docker compose down --volumes` removes it and permanently deletes the database.
+
+Compose also stores exercise media at `/data/media`, so local photos and videos persist across container replacement. The storage root and 100 MB upload limit are configurable with `ExerciseMediaStorage__RootPath` and `ExerciseMediaStorage__MaxUploadBytes`.
 
 ### Build in the repository, run from another folder
 
@@ -50,6 +52,8 @@ services:
     environment:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
+      ExerciseMediaStorage__RootPath: "/data/media"
+      ExerciseMediaStorage__MaxUploadBytes: "104857600"
     volumes:
       - fitness-data:/data
     restart: unless-stopped
