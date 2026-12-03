@@ -127,8 +127,24 @@
                     <table class="table table-striped align-middle">
                         <thead>
                             <tr>
-                                <th scope="col">Focus group</th>
-                                <th scope="col">General muscle group</th>
+                                <th scope="col">
+                                    <a class="link-body-emphasis"
+                                       asp-page="/Settings"
+                                       asp-route-section="@SettingsModel.FocusSection"
+                                       asp-route-sort="@(Model.SortOrder == "focus" ? "focus_desc" : "focus")">
+                                        Focus group
+                                        <span aria-hidden="true">@(Model.SortOrder == "focus" ? "↑" : Model.SortOrder == "focus_desc" ? "↓" : "")</span>
+                                    </a>
+                                </th>
+                                <th scope="col">
+                                    <a class="link-body-emphasis"
+                                       asp-page="/Settings"
+                                       asp-route-section="@SettingsModel.FocusSection"
+                                       asp-route-sort="@(Model.SortOrder == "general" ? "general_desc" : "general")">
+                                        General muscle group
+                                        <span aria-hidden="true">@(Model.SortOrder == "general" ? "↑" : Model.SortOrder == "general_desc" ? "↓" : "")</span>
+                                    </a>
+                                </th>
                                 <th scope="col" class="text-end">Actions</th>
                             </tr>
                         </thead>
@@ -151,6 +167,7 @@
                                         <form method="post" asp-page-handler="DeleteFocus" class="d-inline"
                                               onsubmit="return confirm('Remove this focus group from active settings? Existing exercise history will be preserved.');">
                                             <input type="hidden" name="id" value="@group.Id" />
+                                            <input type="hidden" name="sort" value="@Model.SortOrder" />
                                             <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                                         </form>
                                     </td>
@@ -192,6 +209,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="post" asp-page-handler="SaveFocus">
+                <input type="hidden" name="sort" value="@Model.SortOrder" />
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="focusGroupEditorTitle">@(Model.FocusInput.Id.HasValue ? "Edit focus group" : "Add focus group")</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
