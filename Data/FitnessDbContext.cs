@@ -147,6 +147,8 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
         modelBuilder.Entity<ExerciseLog>(entity =>
         {
+            entity.Property(log => log.ExerciseNameAtLog).HasMaxLength(150).IsRequired();
+            entity.Property(log => log.FocusGroupNameAtLog).HasMaxLength(100).IsRequired();
             entity.Property(log => log.Notes).HasMaxLength(2000);
             entity.Property(log => log.LikeRatingAtLog).HasDefaultValue(3);
             entity.ToTable(table =>
@@ -204,6 +206,8 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
         modelBuilder.Entity<ExerciseLogEquipment>(entity =>
         {
+            entity.Property(link => link.DisplayNameAtLog).HasMaxLength(200).IsRequired();
+            entity.Property(link => link.LoadDescriptionAtLog).HasMaxLength(100);
             entity.HasKey(link => new { link.ExerciseLogId, link.EquipmentItemId });
             entity.HasOne(link => link.ExerciseLog)
                 .WithMany(log => log.EquipmentUsed)

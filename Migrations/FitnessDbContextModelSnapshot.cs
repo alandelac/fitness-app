@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203175340_WorkoutExerciseLogRatingSnapshot";
+    public override string LastMigrationId => "20261203183519_WorkoutHistoryLoadSnapshot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -182,6 +182,16 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("ExerciseId")
                     .HasColumnType("INTEGER");
 
+                b.Property<string>("ExerciseNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FocusGroupNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
                 b.Property<int>("LikeRatingAtLog")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER")
@@ -219,6 +229,15 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int>("EquipmentItemId")
                     .HasColumnType("INTEGER");
+
+                b.Property<string>("DisplayNameAtLog")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LoadDescriptionAtLog")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
 
                 b.HasKey("ExerciseLogId", "EquipmentItemId");
 

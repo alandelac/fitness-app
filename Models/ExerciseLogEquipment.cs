@@ -9,4 +9,8 @@ public class ExerciseLogEquipment
     public int EquipmentItemId { get; set; }
 
     public EquipmentItem EquipmentItem { get; set; } = null!;
+
+    public string DisplayNameAtLog { get; set; } = "";
+
+    public string? LoadDescriptionAtLog { get; set; }
 }

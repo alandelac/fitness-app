@@ -221,19 +221,27 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
                 .Where(item => !item.IsDeleted && selectedEquipmentIds.Contains(item.Id))
                 .Select(item => item.Id)
                 .ToListAsync();
-            var originalEquipmentIds = await db.EquipmentItems
+            var originalEquipmentItems = await db.EquipmentItems
+                .AsNoTracking()
+                .Include(item => item.EquipmentType)
                 .Where(item => !item.IsDeleted && row.OriginalEquipmentItemIds.Contains(item.Id))
-                .Select(item => item.Id)
                 .ToListAsync();
             var rating = input.LikeRating is >= 1 and <= 5 ? input.LikeRating.Value : row.OriginalLikeRating;
 
             var log = new ExerciseLog
             {
                 Exercise = exercise,
+                ExerciseNameAtLog = row.Name,
+                FocusGroupNameAtLog = row.FocusName,
                 OrderInSession = order++,
                 LikeRatingAtLog = row.OriginalLikeRating,
-                EquipmentUsed = originalEquipmentIds
-                    .Select(id => new ExerciseLogEquipment { EquipmentItemId = id })
+                EquipmentUsed = originalEquipmentItems
+                    .Select(item => new ExerciseLogEquipment
+                    {
+                        EquipmentItemId = item.Id,
+                        DisplayNameAtLog = FormatEquipment(item),
+                        LoadDescriptionAtLog = FormatEquipmentLoad(item)
+                    })
                     .ToList(),
                 Sets = Enumerable.Range(1, setCount)
                     .Select(setNumber => new ExerciseSet
@@ -348,15 +356,18 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
     public static string FormatEquipment(EquipmentItem item)
     {
         var typeName = item.EquipmentType?.Name ?? "Material";
+        var load = FormatEquipmentLoad(item);
+        return load is null ? typeName : $"{typeName} ({load})";
+    }
+
+    public static string? FormatEquipmentLoad(EquipmentItem item)
+    {
         if (item.WeightValue.HasValue && item.WeightUnit.HasValue)
         {
-            return $"{typeName} ({item.WeightValue:g} {item.WeightUnit})";
+            return $"{item.WeightValue:g} {item.WeightUnit}";
         }
-        if (!string.IsNullOrWhiteSpace(item.BandColor))
-        {
-            return $"{typeName} ({item.BandColor})";
-        }
-        return typeName;
+
+        return string.IsNullOrWhiteSpace(item.BandColor) ? null : item.BandColor;
     }
 
     public sealed class WorkoutInput
