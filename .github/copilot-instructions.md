@@ -2,7 +2,7 @@
 
 ## Before implementation
 
-- Read the relevant GitHub issue and inspect the existing code and documentation first.
+- Read the relevant GitHub issue and inspect the existing code and documentation first. If not available integration to github, use the gh cli tool to get issue details and comments.
 - Ask clarifying questions before starting work when requirements, acceptance criteria, architecture, or expected behavior are ambiguous.
 - Before implementation, create or update `issues/Issue-<number>-<very-short-title>/plan.md` for the issue. Use a concise, descriptive title in the folder name. Include the goal, scope, decisions, implementation steps, risks, and validation criteria. The `issues/` directory is gitignored, so plans are local working documents and must not be committed.
 - After creating or updating the plan, present it to the user and stop. Do not begin implementation or make code changes until the user has reviewed and explicitly approved the plan. If the user requests changes, revise the plan and wait for approval again.
