@@ -21,6 +21,81 @@ The Settings page manages general muscle groups and focus groups. Each focus gro
 
 The default connection string creates `fitness.db` in the application's working directory. Override it per environment with `ConnectionStrings__FitnessDatabase`; for example, set it to `Data Source=/data/fitness.db` when `/data` is a persistent mounted volume in a Linux deployment. On startup, the app automatically applies pending EF Core migrations before serving requests. The configured database must be writable; startup fails if a migration cannot be applied.
 
+## Docker deployment
+
+Install Docker Desktop on Windows 11 and use its Linux-container configuration. The repository includes `Dockerfile` and `docker-compose.yaml` for building and running the app directly from the repository:
+
+```sh
+docker compose up --build
+```
+
+Open [http://localhost:8080](http://localhost:8080). Compose mounts a named volume at `/data`, and the app stores its SQLite database at `/data/fitness.db`. The volume survives container rebuilds and `docker compose down`; `docker compose down --volumes` removes it and permanently deletes the database.
+
+### Build in the repository, run from another folder
+
+To keep deployment files and container data outside the repository, build a tagged image from the repository first. Run this command from the repository root whenever you want to build or update the app image:
+
+```powershell
+docker build -t fitness-app:local .
+```
+
+In your separate containers directory, create a `fitness-app` folder and save the following as `docker-compose.yaml` in that folder:
+
+```yaml
+services:
+  app:
+    image: fitness-app:local
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
+    volumes:
+      - fitness-data:/data
+    restart: unless-stopped
+
+volumes:
+  fitness-data:
+    name: fitness-data
+```
+
+Run the app from that external folder:
+
+```powershell
+docker compose up -d
+```
+
+The image is stored in Docker Desktop's local image store under the `fitness-app:local` tag. The external Compose file uses that image and a named `fitness-data` volume for `/data/fitness.db`; this database is separate from the repository database and persists when the container is replaced. The image tag must match in both the build command and Compose file.
+
+When you add features or otherwise change the app, rebuild the image from the repository, then recreate the external Compose service so it uses the newly built image:
+
+```powershell
+# From the repository root
+docker build -t fitness-app:local .
+
+# From the external containers\fitness-app folder
+docker compose up -d --force-recreate
+```
+
+`docker compose restart` only restarts the existing container and does not replace it with a newly built image. `docker compose down` stops and removes the container without deleting the named database volume. Do not use `docker compose down --volumes` if you want to keep the Docker database.
+
+To follow logs or stop the external deployment, run these from its folder:
+
+```powershell
+docker compose logs --follow
+docker compose down
+```
+
+To back up the SQLite file consistently, stop the app, copy the file from its container to the current directory, then start the app again:
+
+```powershell
+docker compose stop app
+docker compose cp app:/data/fitness.db fitness-backup.db
+docker compose start app
+```
+
+Move `fitness-backup.db` to a safe location outside the repository. No application secrets or machine-specific host paths are needed for this Compose setup.
+
 Install the EF command-line tool if needed to manage migrations:
 
 ```sh
