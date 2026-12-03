@@ -1,10 +1,150 @@
-﻿@page
+@page
+@using System.Globalization
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Home";
+
+    var dayCount = Model.DailyCounts.Count;
+    var svgWidth = Model.SelectedRange == 365 ? 1460 : 720;
+    const int svgHeight = 280;
+    const double marginLeft = 44;
+    const double marginRight = 16;
+    const double marginTop = 20;
+    const double marginBottom = 36;
+    var plotWidth = svgWidth - marginLeft - marginRight;
+    var plotHeight = svgHeight - marginTop - marginBottom;
+    var slotWidth = dayCount > 0 ? plotWidth / dayCount : plotWidth;
+    var barWidth = Model.SelectedRange == 365
+        ? Math.Max(2.0, slotWidth * 0.65)
+        : Math.Min(44.0, slotWidth * 0.62);
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="mb-4">
+    <h1 class="mb-1">Home</h1>
+    <p class="text-muted mb-0">Track your daily workout consistency at a glance.</p>
 </div>
+
+<section class="card shadow-sm" aria-labelledby="daily-exercises-chart-heading">
+    <div class="card-header bg-white py-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+        <div>
+            <h2 class="h5 mb-0" id="daily-exercises-chart-heading">Exercises per day</h2>
+            <div class="small text-muted">
+                @Model.TotalExercises @(Model.TotalExercises == 1 ? "exercise" : "exercises") across @Model.ActiveDaysCount active @(Model.ActiveDaysCount == 1 ? "day" : "days") in the last @Model.SelectedRange days
+            </div>
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Chart time range">
+            @foreach (var option in IndexModel.AllowedRanges)
+            {
+                var isSelected = Model.SelectedRange == option;
+                <a asp-page="/Index"
+                   asp-route-range="@option"
+                   class="btn @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                   aria-current="@(isSelected ? "page" : null)">
+                    Last @option days
+                </a>
+            }
+        </div>
+    </div>
+    <div class="card-body">
+        @if (Model.TotalExercises == 0)
+        {
+            <p class="text-muted small mb-3">
+                No exercises logged in the last @Model.SelectedRange days. Complete a workout to see your daily progress.
+            </p>
+        }
+
+        <div class="daily-chart-scroll">
+            <svg viewBox="0 0 @svgWidth @svgHeight"
+                 class="daily-chart-svg @(Model.SelectedRange == 365 ? "daily-chart-svg--wide" : string.Empty)"
+                 role="img"
+                 aria-label="Bar chart of total exercises done per day for the last @Model.SelectedRange days">
+                @foreach (var tick in Model.YAxisTicks)
+                {
+                    var y = marginTop + plotHeight - (tick / (double)Model.YAxisMax) * plotHeight;
+                    var yText = y.ToString("0.##", CultureInfo.InvariantCulture);
+                    var yLabel = (y + 4).ToString("0.##", CultureInfo.InvariantCulture);
+                    var x1 = marginLeft.ToString("0.##", CultureInfo.InvariantCulture);
+                    var x2 = (marginLeft + plotWidth).ToString("0.##", CultureInfo.InvariantCulture);
+                    var xLabel = (marginLeft - 8).ToString("0.##", CultureInfo.InvariantCulture);
+                    <line x1="@x1" y1="@yText" x2="@x2" y2="@yText" class="daily-chart-gridline" />
+                    @Html.Raw($"<text x=\"{xLabel}\" y=\"{yLabel}\" text-anchor=\"end\" class=\"daily-chart-axis-text\">{tick}</text>")
+                }
+
+                <line x1="@marginLeft.ToString("0.##", CultureInfo.InvariantCulture)"
+                      y1="@marginTop.ToString("0.##", CultureInfo.InvariantCulture)"
+                      x2="@marginLeft.ToString("0.##", CultureInfo.InvariantCulture)"
+                      y2="@((marginTop + plotHeight).ToString("0.##", CultureInfo.InvariantCulture))"
+                      class="daily-chart-axis-line" />
+
+                @for (var i = 0; i < dayCount; i++)
+                {
+                    var point = Model.DailyCounts[i];
+                    var centerX = marginLeft + i * slotWidth + slotWidth / 2.0;
+                    var barX = centerX - barWidth / 2.0;
+                    var barHeight = point.Count == 0
+                        ? 0.0
+                        : Math.Max(2.0, (point.Count / (double)Model.YAxisMax) * plotHeight);
+                    var barY = marginTop + plotHeight - barHeight;
+
+                    var barXStr = barX.ToString("0.##", CultureInfo.InvariantCulture);
+                    var barYStr = barY.ToString("0.##", CultureInfo.InvariantCulture);
+                    var barWStr = barWidth.ToString("0.##", CultureInfo.InvariantCulture);
+                    var barHStr = barHeight.ToString("0.##", CultureInfo.InvariantCulture);
+                    var centerXStr = centerX.ToString("0.##", CultureInfo.InvariantCulture);
+                    var baselineYStr = (marginTop + plotHeight).ToString("0.##", CultureInfo.InvariantCulture);
+
+                    <g>
+                        @if (point.Count > 0)
+                        {
+                            <rect x="@barXStr"
+                                  y="@barYStr"
+                                  width="@barWStr"
+                                  height="@barHStr"
+                                  rx="@(Model.SelectedRange == 365 ? "1" : "3")"
+                                  class="daily-chart-bar">
+                                <title>@point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture): @point.Count @(point.Count == 1 ? "exercise" : "exercises")</title>
+                            </rect>
+                            @if (Model.SelectedRange == 7)
+                            {
+                                var valueYStr = (barY - 5).ToString("0.##", CultureInfo.InvariantCulture);
+                                @Html.Raw($"<text x=\"{centerXStr}\" y=\"{valueYStr}\" text-anchor=\"middle\" class=\"daily-chart-value-text\">{point.Count}</text>")
+                            }
+                        }
+                        else
+                        {
+                            <rect x="@barXStr"
+                                  y="@((marginTop + plotHeight - 2).ToString("0.##", CultureInfo.InvariantCulture))"
+                                  width="@barWStr"
+                                  height="2"
+                                  class="daily-chart-bar-zero">
+                                <title>@point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture): 0 exercises</title>
+                            </rect>
+                        }
+                    </g>
+
+                    var showLabel = Model.SelectedRange switch
+                    {
+                        7 => true,
+                        30 => i == dayCount - 1 || i % 5 == 0,
+                        365 => point.Date.Day == 1,
+                        _ => false
+                    };
+
+                    if (showLabel)
+                    {
+                        var labelText = Model.SelectedRange switch
+                        {
+                            7 => point.Date.ToString("ddd M/d", CultureInfo.InvariantCulture),
+                            30 => point.Date.ToString("M/d", CultureInfo.InvariantCulture),
+                            365 => point.Date.ToString("MMM", CultureInfo.InvariantCulture),
+                            _ => string.Empty
+                        };
+                        var labelYStr = (marginTop + plotHeight + 18).ToString("0.##", CultureInfo.InvariantCulture);
+                        var encodedLabel = System.Net.WebUtility.HtmlEncode(labelText);
+                        @Html.Raw($"<text x=\"{centerXStr}\" y=\"{labelYStr}\" text-anchor=\"middle\" class=\"daily-chart-axis-text\">{encodedLabel}</text>")
+                    }
+                }
+            </svg>
+        </div>
+    </div>
+</section>

@@ -49,3 +49,51 @@ body {
   max-height: calc(100vh - 12rem);
   overflow-y: auto;
 }
+
+.daily-chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.daily-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.daily-chart-svg--wide {
+  min-width: 960px;
+}
+
+.daily-chart-gridline {
+  stroke: #e9ecef;
+  stroke-width: 1;
+}
+
+.daily-chart-axis-line {
+  stroke: #adb5bd;
+  stroke-width: 1;
+}
+
+.daily-chart-axis-text {
+  fill: #6c757d;
+  font-size: 11px;
+}
+
+.daily-chart-value-text {
+  fill: #212529;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.daily-chart-bar {
+  fill: #0d6efd;
+}
+
+.daily-chart-bar:hover {
+  fill: #0b5ed7;
+}
+
+.daily-chart-bar-zero {
+  fill: #dee2e6;
+}
