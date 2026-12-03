@@ -1,6 +1,9 @@
 # Local issue plans
 /issues/
 
+# Local agent instructions
+/AGENTS.md
+
 # Build output
 [Bb]in/
 [Oo]bj/
