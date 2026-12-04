@@ -22,11 +22,50 @@ public class IndexModel(FitnessDbContext db) : PageModel
 
     public IReadOnlyList<int> YAxisTicks { get; private set; } = [0, 1, 2, 3, 4];
 
+    public LastWorkoutSummary? LastWorkout { get; private set; }
+
     public async Task OnGetAsync(int? range = null)
     {
         var timeZone = TimeZoneInfo.Local;
         var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone));
         await LoadChartAsync(range, todayLocal, timeZone);
+        await LoadLastWorkoutAsync(timeZone);
+    }
+
+    public async Task LoadLastWorkoutAsync(TimeZoneInfo timeZone)
+    {
+        var latest = await db.WorkoutSessions
+            .AsNoTracking()
+            .OrderByDescending(session => session.PerformedAtUtc)
+            .ThenByDescending(session => session.Id)
+            .Select(session => new
+            {
+                session.PerformedAtUtc,
+                FocusGroups = session.ExerciseLogs
+                    .OrderBy(log => log.OrderInSession)
+                    .Select(log => log.FocusGroupNameAtLog)
+                    .ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        if (latest is null)
+        {
+            LastWorkout = null;
+            return;
+        }
+
+        var performedAtUtc = DateTime.SpecifyKind(latest.PerformedAtUtc, DateTimeKind.Utc);
+        var performedAtLocal = TimeZoneInfo.ConvertTimeFromUtc(performedAtUtc, timeZone);
+        var distinctFocusGroups = latest.FocusGroups
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        LastWorkout = new LastWorkoutSummary(
+            performedAtUtc,
+            performedAtLocal,
+            latest.FocusGroups.Count,
+            distinctFocusGroups);
     }
 
     public async Task LoadChartAsync(int? range, DateOnly todayLocal, TimeZoneInfo timeZone)
@@ -82,4 +121,10 @@ public class IndexModel(FitnessDbContext db) : PageModel
     }
 
     public sealed record DailyExerciseCount(DateOnly Date, int Count);
+
+    public sealed record LastWorkoutSummary(
+        DateTime PerformedAtUtc,
+        DateTime PerformedAtLocal,
+        int ExerciseCount,
+        IReadOnlyList<string> FocusGroups);
 }
