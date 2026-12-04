@@ -20,7 +20,7 @@
 }
 
 <div class="mb-4">
-    <h1 class="mb-1">Home</h1>
+    <h1 class="mb-1">@(string.IsNullOrEmpty(Model.UserName) ? "Home" : $"Welcome back, {Model.UserName}")</h1>
     <p class="text-muted mb-0">Track your daily workout consistency at a glance.</p>
 </div>
 

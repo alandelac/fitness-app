@@ -1,18 +1,20 @@
 using System.ComponentModel.DataAnnotations;
 using FitnessApp.Data;
 using FitnessApp.Models;
+using FitnessApp.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace FitnessApp.Pages;
 
-public class SettingsModel(FitnessDbContext db) : PageModel
+public class SettingsModel(FitnessDbContext db, UserProfileService userProfileService) : PageModel
 {
+    public const string PersonalSection = "personal";
     public const string GeneralSection = "general";
     public const string FocusSection = "focus";
 
-    public string Section { get; private set; } = GeneralSection;
+    public string Section { get; private set; } = PersonalSection;
 
     public string SortOrder { get; private set; } = "general";
 
@@ -28,16 +30,51 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
     public bool FocusGroupRestored { get; private set; }
 
+    public bool PersonalInfoSaved { get; private set; }
+
+    public PersonalInfoInput PersonalInput { get; set; } = new();
+
     public GeneralGroupInput GeneralInput { get; set; } = new();
 
     public FocusGroupInput FocusInput { get; set; } = new();
 
-    public async Task OnGetAsync(string? section = null, string? sort = null, bool focusGroupRestored = false)
+    public async Task OnGetAsync(
+        string? section = null,
+        string? sort = null,
+        bool focusGroupRestored = false,
+        bool personalInfoSaved = false)
     {
         Section = NormalizeSection(section);
         SortOrder = NormalizeSort(sort);
         FocusGroupRestored = focusGroupRestored;
+        PersonalInfoSaved = personalInfoSaved;
+        PersonalInput = new PersonalInfoInput
+        {
+            Name = await userProfileService.GetNameAsync()
+        };
         await LoadPageAsync(SortOrder);
+    }
+
+    public async Task<IActionResult> OnPostSavePersonalAsync([Bind(Prefix = "PersonalInput")] PersonalInfoInput input)
+    {
+        Section = PersonalSection;
+        PersonalInput = input;
+        IgnoreInputValidationErrors(nameof(PersonalInput));
+
+        var name = PersonalInput.Name?.Trim();
+        if (!string.IsNullOrEmpty(name) && name.Length > 100)
+        {
+            ModelState.AddModelError("PersonalInput.Name", "Name cannot exceed 100 characters.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            await LoadPageAsync();
+            return Page();
+        }
+
+        await userProfileService.SaveNameAsync(name);
+        return RedirectToPage("/Settings", new { section = PersonalSection, personalInfoSaved = true });
     }
 
     public async Task<IActionResult> OnPostSaveGeneralAsync([Bind(Prefix = "GeneralInput")] GeneralGroupInput input)
@@ -230,6 +267,11 @@ public class SettingsModel(FitnessDbContext db) : PageModel
 
     private void IgnoreInputValidationErrors(string? inputToKeep = null)
     {
+        if (inputToKeep != nameof(PersonalInput))
+        {
+            RemoveInputValidationErrors(nameof(PersonalInput));
+        }
+
         if (inputToKeep != nameof(GeneralInput))
         {
             RemoveInputValidationErrors(nameof(GeneralInput));
@@ -267,9 +309,12 @@ public class SettingsModel(FitnessDbContext db) : PageModel
     }
 
     private static string NormalizeSection(string? section) =>
-        string.Equals(section, FocusSection, StringComparison.OrdinalIgnoreCase)
-            ? FocusSection
-            : GeneralSection;
+        section?.ToLowerInvariant() switch
+        {
+            GeneralSection => GeneralSection,
+            FocusSection => FocusSection,
+            _ => PersonalSection
+        };
 
     private static string NormalizeSort(string? sort) =>
         sort?.ToLowerInvariant() switch
@@ -279,6 +324,12 @@ public class SettingsModel(FitnessDbContext db) : PageModel
             "focus_desc" => "focus_desc",
             _ => "general"
         };
+
+    public class PersonalInfoInput
+    {
+        [StringLength(100)]
+        public string? Name { get; set; }
+    }
 
     public class GeneralGroupInput
     {

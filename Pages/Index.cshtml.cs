@@ -1,10 +1,11 @@
 using FitnessApp.Data;
+using FitnessApp.Services;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace FitnessApp.Pages;
 
-public class IndexModel(FitnessDbContext db) : PageModel
+public class IndexModel(FitnessDbContext db, UserProfileService userProfileService) : PageModel
 {
     public static readonly int[] AllowedRanges = [7, 30, 365];
 
@@ -24,10 +25,13 @@ public class IndexModel(FitnessDbContext db) : PageModel
 
     public LastWorkoutSummary? LastWorkout { get; private set; }
 
+    public string? UserName { get; private set; }
+
     public async Task OnGetAsync(int? range = null)
     {
         var timeZone = TimeZoneInfo.Local;
         var todayLocal = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone));
+        UserName = await userProfileService.GetNameAsync();
         await LoadChartAsync(range, todayLocal, timeZone);
         await LoadLastWorkoutAsync(timeZone);
     }

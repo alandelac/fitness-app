@@ -19,6 +19,7 @@ builder.Services.Configure<ExerciseMediaStorageOptions>(
     builder.Configuration.GetSection(ExerciseMediaStorageOptions.SectionName));
 builder.Services.AddSingleton<ExerciseMediaService>();
 builder.Services.AddSingleton<WorkoutGenerator>();
+builder.Services.AddScoped<UserProfileService>();
 
 var app = builder.Build();
 

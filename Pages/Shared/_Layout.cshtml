@@ -1,5 +1,7 @@
 @using FitnessApp.Helpers
+@inject FitnessApp.Services.UserProfileService UserProfileService
 @{
+    var userName = await UserProfileService.GetNameAsync();
     var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
     var navItems = new (string Page, string Label)[]
     {
@@ -42,6 +44,13 @@
                             </li>
                         }
                     </ul>
+                    @if (!string.IsNullOrEmpty(userName))
+                    {
+                        <a class="navbar-text text-decoration-none fw-medium"
+                           asp-area=""
+                           asp-page="/Settings"
+                           asp-route-section="personal">@userName</a>
+                    }
                 </div>
             </div>
         </nav>

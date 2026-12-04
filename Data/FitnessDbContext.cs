@@ -21,6 +21,8 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
 
     public DbSet<ExerciseSet> ExerciseSets => Set<ExerciseSet>();
 
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<MuscleGroup>(entity =>
@@ -217,6 +219,11 @@ public class FitnessDbContext(DbContextOptions<FitnessDbContext> options) : DbCo
                 .WithMany(item => item.ExerciseLogs)
                 .HasForeignKey(link => link.EquipmentItemId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserProfile>(entity =>
+        {
+            entity.Property(profile => profile.Name).HasMaxLength(100);
         });
     }
 }

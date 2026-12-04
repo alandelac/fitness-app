@@ -1,6 +1,7 @@
 using FitnessApp.Data;
 using FitnessApp.Models;
 using FitnessApp.Pages;
+using FitnessApp.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Data.Sqlite;
@@ -21,7 +22,7 @@ public class SettingsPageTests
             new FocusMuscleGroup { Name = "Retired focus", MuscleGroup = generalGroup, IsDeleted = true });
         await context.SaveChangesAsync();
 
-        var page = new SettingsModel(context);
+        var page = new SettingsModel(context, new UserProfileService(context));
         await page.OnGetAsync(SettingsModel.FocusSection);
 
         Assert.Equal(SettingsModel.FocusSection, page.Section);
@@ -42,7 +43,7 @@ public class SettingsPageTests
             new FocusMuscleGroup { Name = "Biceps", MuscleGroup = arms });
         await context.SaveChangesAsync();
 
-        var page = new SettingsModel(context);
+        var page = new SettingsModel(context, new UserProfileService(context));
         await page.OnGetAsync(SettingsModel.FocusSection);
 
         Assert.Equal("general", page.SortOrder);
@@ -63,7 +64,7 @@ public class SettingsPageTests
     {
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
-        var page = new SettingsModel(context)
+        var page = new SettingsModel(context, new UserProfileService(context))
         {
             GeneralInput = new SettingsModel.GeneralGroupInput { Name = " Arms " }
         };
@@ -74,7 +75,7 @@ public class SettingsPageTests
         var generalGroup = await context.MuscleGroups.SingleAsync();
         Assert.Equal("Arms", generalGroup.Name);
 
-        page = new SettingsModel(context)
+        page = new SettingsModel(context, new UserProfileService(context))
         {
             FocusInput = new SettingsModel.FocusGroupInput
             {
@@ -100,7 +101,7 @@ public class SettingsPageTests
     {
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
-        var generalPage = new SettingsModel(context)
+        var generalPage = new SettingsModel(context, new UserProfileService(context))
         {
             GeneralInput = new SettingsModel.GeneralGroupInput { Name = "Arms" }
         };
@@ -111,7 +112,7 @@ public class SettingsPageTests
         Assert.IsType<RedirectToPageResult>(generalResult);
         var generalGroup = await context.MuscleGroups.SingleAsync();
 
-        var focusPage = new SettingsModel(context)
+        var focusPage = new SettingsModel(context, new UserProfileService(context))
         {
             FocusInput = new SettingsModel.FocusGroupInput
             {
@@ -136,7 +137,7 @@ public class SettingsPageTests
         context.FocusMuscleGroups.Add(new FocusMuscleGroup { Name = "Shoulders", MuscleGroup = generalGroup });
         await context.SaveChangesAsync();
 
-        var generalPage = new SettingsModel(context)
+        var generalPage = new SettingsModel(context, new UserProfileService(context))
         {
             GeneralInput = new SettingsModel.GeneralGroupInput { Name = " arms " }
         };
@@ -146,7 +147,7 @@ public class SettingsPageTests
         Assert.False(generalPage.ModelState.IsValid);
         Assert.Single(await context.MuscleGroups.ToListAsync());
 
-        var focusPage = new SettingsModel(context)
+        var focusPage = new SettingsModel(context, new UserProfileService(context))
         {
             FocusInput = new SettingsModel.FocusGroupInput
             {
@@ -184,7 +185,7 @@ public class SettingsPageTests
         await context.SaveChangesAsync();
         var savedId = deletedFocusGroup.Id;
 
-        var page = new SettingsModel(context)
+        var page = new SettingsModel(context, new UserProfileService(context))
         {
             FocusInput = new SettingsModel.FocusGroupInput
             {
@@ -206,7 +207,7 @@ public class SettingsPageTests
         Assert.Single(restoredGroup.Exercises);
         Assert.Equal(savedId, restoredGroup.Exercises.Single().FocusMuscleGroupId);
 
-        var redirectedPage = new SettingsModel(context);
+        var redirectedPage = new SettingsModel(context, new UserProfileService(context));
         await redirectedPage.OnGetAsync(SettingsModel.FocusSection, focusGroupRestored: true);
         Assert.True(redirectedPage.FocusGroupRestored);
     }
@@ -222,7 +223,7 @@ public class SettingsPageTests
         context.AddRange(oldGeneral, newGeneral, focusGroup);
         await context.SaveChangesAsync();
 
-        var generalPage = new SettingsModel(context)
+        var generalPage = new SettingsModel(context, new UserProfileService(context))
         {
             GeneralInput = new SettingsModel.GeneralGroupInput
             {
@@ -235,7 +236,7 @@ public class SettingsPageTests
         Assert.IsType<RedirectToPageResult>(generalResult);
         Assert.Equal("Arms and shoulders", (await context.MuscleGroups.FindAsync(oldGeneral.Id))!.Name);
 
-        var focusPage = new SettingsModel(context)
+        var focusPage = new SettingsModel(context, new UserProfileService(context))
         {
             FocusInput = new SettingsModel.FocusGroupInput
             {
@@ -266,7 +267,7 @@ public class SettingsPageTests
         context.Exercises.Add(exercise);
         await context.SaveChangesAsync();
 
-        var page = new SettingsModel(context);
+        var page = new SettingsModel(context, new UserProfileService(context));
         var parentDeleteResult = await page.OnPostDeleteGeneralAsync(focusGroup.MuscleGroupId);
 
         Assert.IsType<PageResult>(parentDeleteResult);
@@ -281,7 +282,7 @@ public class SettingsPageTests
         Assert.True(savedExercise.FocusMuscleGroup.IsDeleted);
         Assert.Equal("Biceps", savedExercise.FocusMuscleGroup.Name);
 
-        var refreshedPage = new SettingsModel(context);
+        var refreshedPage = new SettingsModel(context, new UserProfileService(context));
         await refreshedPage.OnGetAsync(SettingsModel.FocusSection);
         Assert.Empty(refreshedPage.FocusGroups);
         Assert.Single(refreshedPage.AvailableGeneralGroups);
@@ -299,11 +300,84 @@ public class SettingsPageTests
         context.MuscleGroups.Add(generalGroup);
         await context.SaveChangesAsync();
 
-        var result = await new SettingsModel(context).OnPostDeleteGeneralAsync(generalGroup.Id);
+        var result = await new SettingsModel(context, new UserProfileService(context)).OnPostDeleteGeneralAsync(generalGroup.Id);
 
         Assert.IsType<RedirectToPageResult>(result);
         Assert.Empty(await context.MuscleGroups.ToListAsync());
     }
+
+    [Fact]
+    public async Task Get_defaults_to_personal_section_and_loads_saved_name()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        context.UserProfiles.Add(new UserProfile { Name = "Alex" });
+        await context.SaveChangesAsync();
+
+        var page = new SettingsModel(context, new UserProfileService(context));
+        await page.OnGetAsync();
+
+        Assert.Equal(SettingsModel.PersonalSection, page.Section);
+        Assert.Equal("Alex", page.PersonalInput.Name);
+        Assert.False(page.PersonalInfoSaved);
+    }
+
+    [Fact]
+    public async Task SavePersonal_saves_trims_updates_and_clears_name()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+
+        var page = new SettingsModel(context, new UserProfileService(context));
+        var saveResult = await page.OnPostSavePersonalAsync(new SettingsModel.PersonalInfoInput { Name = "  Jordan  " });
+        var redirect = Assert.IsType<RedirectToPageResult>(saveResult);
+        Assert.Equal(SettingsModel.PersonalSection, redirect.RouteValues?["section"]);
+        Assert.Equal(true, redirect.RouteValues?["personalInfoSaved"]);
+
+        var profile = await context.UserProfiles.SingleAsync();
+        Assert.Equal("Jordan", profile.Name);
+
+        await new SettingsModel(context, new UserProfileService(context)).OnPostSavePersonalAsync(new SettingsModel.PersonalInfoInput { Name = "Taylor" });
+        Assert.Equal("Taylor", (await context.UserProfiles.SingleAsync()).Name);
+
+        await new SettingsModel(context, new UserProfileService(context)).OnPostSavePersonalAsync(new SettingsModel.PersonalInfoInput { Name = "   " });
+        Assert.Null((await context.UserProfiles.SingleAsync()).Name);
+    }
+
+    [Fact]
+    public async Task SavePersonal_rejects_name_exceeding_max_length()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+
+        var page = new SettingsModel(context, new UserProfileService(context));
+        var tooLong = new string('a', 101);
+        var result = await page.OnPostSavePersonalAsync(new SettingsModel.PersonalInfoInput { Name = tooLong });
+
+        Assert.IsType<PageResult>(result);
+        Assert.False(page.ModelState.IsValid);
+        Assert.Empty(await context.UserProfiles.ToListAsync());
+    }
+
+    [Fact]
+    public async Task SavePersonal_ignores_validation_errors_from_other_forms()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+
+        var page = new SettingsModel(context, new UserProfileService(context));
+        page.ModelState.AddModelError("GeneralInput.Name", "General name required");
+        page.ModelState.AddModelError("FocusInput.MuscleGroupId", "Focus group required");
+
+        var result = await page.OnPostSavePersonalAsync(new SettingsModel.PersonalInfoInput { Name = "Sam" });
+
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.True(page.ModelState.IsValid);
+        Assert.Equal("Sam", (await context.UserProfiles.SingleAsync()).Name);
+    }
+
+    private static SettingsModel CreatePage(FitnessDbContext context) =>
+        new(context, new UserProfileService(context));
 
     private static SqliteConnection CreateConnection()
     {

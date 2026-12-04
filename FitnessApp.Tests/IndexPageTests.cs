@@ -1,6 +1,7 @@
 using FitnessApp.Data;
 using FitnessApp.Models;
 using FitnessApp.Pages;
+using FitnessApp.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ public class IndexPageTests
     {
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
 
         await model.OnGetAsync();
 
@@ -26,6 +27,21 @@ public class IndexPageTests
         Assert.Equal(4, model.YAxisMax);
         Assert.Equal([0, 1, 2, 3, 4], model.YAxisTicks);
         Assert.Null(model.LastWorkout);
+        Assert.Null(model.UserName);
+    }
+
+    [Fact]
+    public async Task OnGetAsync_loads_user_name_when_configured()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        context.UserProfiles.Add(new UserProfile { Name = "Jordan" });
+        await context.SaveChangesAsync();
+
+        var model = CreateModel(context);
+        await model.OnGetAsync();
+
+        Assert.Equal("Jordan", model.UserName);
     }
 
     [Fact]
@@ -41,7 +57,7 @@ public class IndexPageTests
         AddSessionWithExercises(context, new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc), exercise, 4);
         await context.SaveChangesAsync();
 
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(7, today, TimeZoneInfo.Utc);
@@ -77,7 +93,7 @@ public class IndexPageTests
         AddSessionWithExercises(context, new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc), exercise, 4);
         await context.SaveChangesAsync();
 
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(requestedRange, today, TimeZoneInfo.Utc);
@@ -99,7 +115,7 @@ public class IndexPageTests
         await context.SaveChangesAsync();
 
         var utcMinusSix = TimeZoneInfo.CreateCustomTimeZone("UTC-6", TimeSpan.FromHours(-6), "UTC-6", "UTC-6");
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(7, today, utcMinusSix);
@@ -167,7 +183,7 @@ public class IndexPageTests
         await context.SaveChangesAsync();
 
         var utcMinusSix = TimeZoneInfo.CreateCustomTimeZone("UTC-6", TimeSpan.FromHours(-6), "UTC-6", "UTC-6");
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
 
         await model.LoadLastWorkoutAsync(utcMinusSix);
 
@@ -189,7 +205,7 @@ public class IndexPageTests
         });
         await context.SaveChangesAsync();
 
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
 
         await model.LoadLastWorkoutAsync(TimeZoneInfo.Utc);
 
@@ -228,6 +244,9 @@ public class IndexPageTests
 
         context.WorkoutSessions.Add(session);
     }
+
+    private static IndexModel CreateModel(FitnessDbContext context) =>
+        new(context, new UserProfileService(context));
 
     private static SqliteConnection CreateConnection()
     {
