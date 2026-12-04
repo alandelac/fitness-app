@@ -20,9 +20,41 @@
 }
 
 <div class="mb-4">
-    <h1 class="mb-1">Home</h1>
+    <h1 class="mb-1">@(string.IsNullOrEmpty(Model.UserName) ? "Home" : $"Welcome back, {Model.UserName}")</h1>
     <p class="text-muted mb-0">Track your daily workout consistency at a glance.</p>
 </div>
+
+<section class="card shadow-sm mb-4" aria-labelledby="last-workout-heading">
+    <div class="card-body py-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+        @if (Model.LastWorkout is { } lastWorkout)
+        {
+            var visibleGroups = lastWorkout.FocusGroups.Take(3).ToList();
+            var remainingGroups = lastWorkout.FocusGroups.Count - visibleGroups.Count;
+            <div>
+                <h2 class="h6 mb-1" id="last-workout-heading">Last workout</h2>
+                <div class="small text-muted">
+                    <time datetime="@lastWorkout.PerformedAtUtc.ToString("O")">@lastWorkout.PerformedAtLocal.ToString("g")</time>
+                    <span class="mx-1">·</span>
+                    <span>@lastWorkout.ExerciseCount @(lastWorkout.ExerciseCount == 1 ? "exercise" : "exercises")</span>
+                    @if (visibleGroups.Count > 0)
+                    {
+                        <span class="mx-1">·</span>
+                        <span>@string.Join(", ", visibleGroups)@(remainingGroups > 0 ? $" +{remainingGroups} more" : string.Empty)</span>
+                    }
+                </div>
+            </div>
+            <a asp-page="/History" class="btn btn-sm btn-outline-secondary text-nowrap">View history</a>
+        }
+        else
+        {
+            <div>
+                <h2 class="h6 mb-1" id="last-workout-heading">Last workout</h2>
+                <p class="small text-muted mb-0">No workouts logged yet.</p>
+            </div>
+            <a asp-page="/Workout" class="btn btn-sm btn-outline-primary text-nowrap">Start workout</a>
+        }
+    </div>
+</section>
 
 <section class="card shadow-sm" aria-labelledby="daily-exercises-chart-heading">
     <div class="card-header bg-white py-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">

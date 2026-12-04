@@ -6,8 +6,13 @@
 
 <div class="mb-4">
     <h1 class="mb-1">Settings</h1>
-    <p class="text-muted mb-0">Manage the muscle groups used to organize exercises.</p>
+    <p class="text-muted mb-0">Manage your personal info and the muscle groups used to organize exercises.</p>
 </div>
+
+@if (Model.PersonalInfoSaved)
+{
+    <div class="alert alert-success" role="status">Your personal info has been saved.</div>
+}
 
 @if (Model.FocusGroupRestored)
 {
@@ -17,6 +22,12 @@
 <div class="row g-4">
     <aside class="col-12 col-md-3 col-lg-2" aria-label="Settings navigation">
         <nav class="nav nav-pills flex-md-column gap-1">
+            <a class="nav-link @(Model.Section == SettingsModel.PersonalSection ? "active" : "")"
+               asp-page="/Settings"
+               asp-route-section="@SettingsModel.PersonalSection"
+               aria-current="@(Model.Section == SettingsModel.PersonalSection ? "page" : null)">
+                Personal info
+            </a>
             <a class="nav-link @(Model.Section == SettingsModel.GeneralSection ? "active" : "")"
                asp-page="/Settings"
                asp-route-section="@SettingsModel.GeneralSection"
@@ -34,7 +45,26 @@
 
     <section class="col-12 col-md-9 col-lg-10">
         <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
-        @if (Model.Section == SettingsModel.GeneralSection)
+        @if (Model.Section == SettingsModel.PersonalSection)
+        {
+            <div class="mb-3">
+                <h2 class="h3 mb-1">Personal info</h2>
+                <p class="text-muted mb-0">Set your name to personalize your home screen and navigation bar.</p>
+            </div>
+
+            <form method="post" asp-page-handler="SavePersonal" class="card shadow-sm">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label asp-for="PersonalInput.Name" class="form-label">Name</label>
+                        <input asp-for="PersonalInput.Name" class="form-control" autocomplete="name" placeholder="Enter your name" />
+                        <div class="form-text">Optional. Leave blank to clear your name.</div>
+                        <span asp-validation-for="PersonalInput.Name" class="text-danger"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save personal info</button>
+                </div>
+            </form>
+        }
+        else if (Model.Section == SettingsModel.GeneralSection)
         {
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                 <div>

@@ -15,7 +15,7 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203183519_WorkoutHistoryLoadSnapshot";
+    public override string LastMigrationId => "20261204002741_UserProfile";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -348,6 +348,21 @@ partial class FitnessDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("MuscleGroups");
+            });
+
+        modelBuilder.Entity("FitnessApp.Models.UserProfile", b =>
+            {
+                b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("UserProfiles");
             });
 
         modelBuilder.Entity("FitnessApp.Models.WorkoutSession", b =>

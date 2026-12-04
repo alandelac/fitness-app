@@ -1,6 +1,7 @@
 using FitnessApp.Data;
 using FitnessApp.Models;
 using FitnessApp.Pages;
+using FitnessApp.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ public class IndexPageTests
     {
         using var connection = CreateConnection();
         await using var context = CreateContext(connection);
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
 
         await model.OnGetAsync();
 
@@ -25,6 +26,22 @@ public class IndexPageTests
         Assert.Equal(0, model.MaxDailyCount);
         Assert.Equal(4, model.YAxisMax);
         Assert.Equal([0, 1, 2, 3, 4], model.YAxisTicks);
+        Assert.Null(model.LastWorkout);
+        Assert.Null(model.UserName);
+    }
+
+    [Fact]
+    public async Task OnGetAsync_loads_user_name_when_configured()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        context.UserProfiles.Add(new UserProfile { Name = "Jordan" });
+        await context.SaveChangesAsync();
+
+        var model = CreateModel(context);
+        await model.OnGetAsync();
+
+        Assert.Equal("Jordan", model.UserName);
     }
 
     [Fact]
@@ -40,7 +57,7 @@ public class IndexPageTests
         AddSessionWithExercises(context, new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc), exercise, 4);
         await context.SaveChangesAsync();
 
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(7, today, TimeZoneInfo.Utc);
@@ -76,7 +93,7 @@ public class IndexPageTests
         AddSessionWithExercises(context, new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc), exercise, 4);
         await context.SaveChangesAsync();
 
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(requestedRange, today, TimeZoneInfo.Utc);
@@ -98,13 +115,103 @@ public class IndexPageTests
         await context.SaveChangesAsync();
 
         var utcMinusSix = TimeZoneInfo.CreateCustomTimeZone("UTC-6", TimeSpan.FromHours(-6), "UTC-6", "UTC-6");
-        var model = new IndexModel(context);
+        var model = CreateModel(context);
         var today = new DateOnly(2026, 12, 3);
 
         await model.LoadChartAsync(7, today, utcMinusSix);
 
         Assert.Equal(2, model.DailyCounts.Single(d => d.Date == new DateOnly(2026, 12, 2)).Count);
         Assert.Equal(0, model.DailyCounts.Single(d => d.Date == new DateOnly(2026, 12, 3)).Count);
+    }
+
+    [Fact]
+    public async Task LoadLastWorkoutAsync_selects_most_recent_session_and_converts_timezone()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        var legs = new MuscleGroup { Name = "Legs" };
+        var quads = new FocusMuscleGroup { Name = "Quads", MuscleGroup = legs };
+        var hamstrings = new FocusMuscleGroup { Name = "Hamstrings", MuscleGroup = legs };
+        var squat = new Exercise { Name = "Squat", FocusMuscleGroup = quads };
+        var lunge = new Exercise { Name = "Lunge", FocusMuscleGroup = quads };
+        var rdl = new Exercise { Name = "RDL", FocusMuscleGroup = hamstrings };
+        context.Exercises.AddRange(squat, lunge, rdl);
+
+        var olderSession = new WorkoutSession
+        {
+            PerformedAtUtc = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc)
+        };
+        olderSession.ExerciseLogs.Add(new ExerciseLog
+        {
+            Exercise = squat,
+            ExerciseNameAtLog = squat.Name,
+            FocusGroupNameAtLog = "Quads",
+            OrderInSession = 1,
+            LikeRatingAtLog = 3
+        });
+
+        var latestSession = new WorkoutSession
+        {
+            PerformedAtUtc = new DateTime(2026, 12, 3, 18, 30, 0, DateTimeKind.Utc)
+        };
+        latestSession.ExerciseLogs.Add(new ExerciseLog
+        {
+            Exercise = squat,
+            ExerciseNameAtLog = squat.Name,
+            FocusGroupNameAtLog = "Quads",
+            OrderInSession = 1,
+            LikeRatingAtLog = 5
+        });
+        latestSession.ExerciseLogs.Add(new ExerciseLog
+        {
+            Exercise = lunge,
+            ExerciseNameAtLog = lunge.Name,
+            FocusGroupNameAtLog = "Quads",
+            OrderInSession = 2,
+            LikeRatingAtLog = 4
+        });
+        latestSession.ExerciseLogs.Add(new ExerciseLog
+        {
+            Exercise = rdl,
+            ExerciseNameAtLog = rdl.Name,
+            FocusGroupNameAtLog = "Hamstrings",
+            OrderInSession = 3,
+            LikeRatingAtLog = 4
+        });
+
+        context.WorkoutSessions.AddRange(olderSession, latestSession);
+        await context.SaveChangesAsync();
+
+        var utcMinusSix = TimeZoneInfo.CreateCustomTimeZone("UTC-6", TimeSpan.FromHours(-6), "UTC-6", "UTC-6");
+        var model = CreateModel(context);
+
+        await model.LoadLastWorkoutAsync(utcMinusSix);
+
+        Assert.NotNull(model.LastWorkout);
+        Assert.Equal(new DateTime(2026, 12, 3, 18, 30, 0, DateTimeKind.Utc), model.LastWorkout.PerformedAtUtc);
+        Assert.Equal(new DateTime(2026, 12, 3, 12, 30, 0), model.LastWorkout.PerformedAtLocal);
+        Assert.Equal(3, model.LastWorkout.ExerciseCount);
+        Assert.Equal(["Quads", "Hamstrings"], model.LastWorkout.FocusGroups);
+    }
+
+    [Fact]
+    public async Task LoadLastWorkoutAsync_handles_session_with_no_exercise_logs()
+    {
+        using var connection = CreateConnection();
+        await using var context = CreateContext(connection);
+        context.WorkoutSessions.Add(new WorkoutSession
+        {
+            PerformedAtUtc = new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Utc)
+        });
+        await context.SaveChangesAsync();
+
+        var model = CreateModel(context);
+
+        await model.LoadLastWorkoutAsync(TimeZoneInfo.Utc);
+
+        Assert.NotNull(model.LastWorkout);
+        Assert.Equal(0, model.LastWorkout.ExerciseCount);
+        Assert.Empty(model.LastWorkout.FocusGroups);
     }
 
     private static Exercise CreateExercise(FitnessDbContext context)
@@ -137,6 +244,9 @@ public class IndexPageTests
 
         context.WorkoutSessions.Add(session);
     }
+
+    private static IndexModel CreateModel(FitnessDbContext context) =>
+        new(context, new UserProfileService(context));
 
     private static SqliteConnection CreateConnection()
     {
