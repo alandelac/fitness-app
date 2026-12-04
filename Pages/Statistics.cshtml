@@ -4,4 +4,194 @@
     ViewData["Title"] = "Statistics";
 }
 
-<h1 class="mb-1">Statistics</h1>
+<div class="mb-4">
+    <h1 class="mb-1">Statistics</h1>
+    <p class="text-muted mb-0">Highlights and trends from your completed workouts.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total workouts</div>
+                <div class="fs-3 fw-semibold">@Model.TotalWorkouts</div>
+            </div>
+        </section>
+    </div>
+    <div class="col-6 col-lg-3">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Exercise completions</div>
+                <div class="fs-3 fw-semibold">@Model.TotalExerciseCompletions</div>
+            </div>
+        </section>
+    </div>
+    <div class="col-6 col-lg-3">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Unique exercises</div>
+                <div class="fs-3 fw-semibold">@Model.UniqueExercises</div>
+            </div>
+        </section>
+    </div>
+    <div class="col-6 col-lg-3">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Active training days</div>
+                <div class="fs-3 fw-semibold">@Model.ActiveTrainingDays</div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Most performed exercise</div>
+                @if (Model.MostPerformedExercise is { } mostPerformed)
+                {
+                    <div class="h5 mb-1">@mostPerformed.Name</div>
+                    <div class="text-muted">@mostPerformed.Count completed @(mostPerformed.Count == 1 ? "time" : "times")</div>
+                }
+                else
+                {
+                    <div class="h5 mb-1">No activity</div>
+                    <div class="text-muted">Complete a workout to get started.</div>
+                }
+            </div>
+        </section>
+    </div>
+    <div class="col-md-6">
+        <section class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Least performed active exercise</div>
+                @if (Model.LeastPerformedExercise is { } leastPerformed)
+                {
+                    <div class="h5 mb-1">@leastPerformed.Name</div>
+                    <div class="text-muted">@leastPerformed.Count completed @(leastPerformed.Count == 1 ? "time" : "times")</div>
+                }
+                else
+                {
+                    <div class="h5 mb-1">No activity</div>
+                    <div class="text-muted">Add an exercise to see this statistic.</div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <section class="col-lg-6" aria-labelledby="monthly-heading">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0" id="monthly-heading">Workout activity</h2>
+            </div>
+            <div class="card-body">
+                @if (Model.MonthlyActivity.Count == 0)
+                {
+                    <p class="text-muted mb-0">No workout data yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th scope="col">Month</th><th scope="col">Workouts</th></tr></thead>
+                            <tbody>
+                                @foreach (var month in Model.MonthlyActivity)
+                                {
+                                    <tr>
+                                        <td>@month.Month.ToString("MMMM yyyy")</td>
+                                        <td>@month.WorkoutCount</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="col-lg-6" aria-labelledby="leaderboard-heading">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0" id="leaderboard-heading">Top exercises</h2>
+            </div>
+            <div class="card-body">
+                @if (Model.ExerciseLeaderboard.Count == 0)
+                {
+                    <p class="text-muted mb-0">No exercise history yet.</p>
+                }
+                else
+                {
+                    <ol class="list-group list-group-numbered list-group-flush">
+                        @foreach (var exercise in Model.ExerciseLeaderboard)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-start">
+                                <div class="ms-2 me-auto">@exercise.Name</div>
+                                <span class="badge bg-secondary rounded-pill">@exercise.Count</span>
+                            </li>
+                        }
+                    </ol>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="row g-4">
+    <section class="col-lg-6" aria-labelledby="focus-heading">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0" id="focus-heading">Focus groups</h2>
+            </div>
+            <div class="card-body">
+                @if (Model.FocusGroupDistribution.Count == 0)
+                {
+                    <p class="text-muted mb-0">No focus group activity yet.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var group in Model.FocusGroupDistribution)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>@group.Name</span>
+                                <span class="badge bg-secondary rounded-pill">@group.Count</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="col-lg-6" aria-labelledby="recent-heading">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0" id="recent-heading">Recent workouts</h2>
+            </div>
+            <div class="card-body">
+                @if (Model.RecentSessions.Count == 0)
+                {
+                    <p class="text-muted mb-0">No recent workouts.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var session in Model.RecentSessions)
+                        {
+                            <li class="list-group-item">
+                                <time datetime="@session.PerformedAtUtc.ToString("O")">@session.PerformedAtLocal.ToString("g")</time>
+                                <div class="small text-muted">
+                                    @session.ExerciseCount exercises · @session.SetCount sets
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </section>
+</div>
