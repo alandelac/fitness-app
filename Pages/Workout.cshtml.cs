@@ -16,6 +16,9 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
     public IReadOnlyList<MuscleGroup> GeneralGroups { get; private set; } = [];
     public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
     public IReadOnlyList<EquipmentItem> EquipmentItems { get; private set; } = [];
+    public IReadOnlyList<FocusProbabilityRow> FocusProbabilities { get; private set; } = [];
+    public IReadOnlyList<RecommendedFocusRow> RecommendedFocusGroups { get; private set; } = [];
+    public IReadOnlyList<ExerciseProbabilityRow> TopExercises { get; private set; } = [];
     public WorkoutDraft? Draft { get; private set; }
     public ActiveWorkout? Active { get; private set; }
     public string? StatusMessage { get; private set; }
@@ -316,6 +319,14 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
             .Include(item => item.EquipmentType)
             .Where(item => !item.IsDeleted)
             .ToListAsync();
+        var exercises = await db.Exercises
+            .AsNoTracking()
+            .Where(exercise => !exercise.IsDeleted)
+            .ToListAsync();
+        var nowUtc = DateTime.UtcNow;
+        FocusProbabilities = workoutGenerator.CalculateFocusProbabilities(exercises, FocusGroups, nowUtc);
+        RecommendedFocusGroups = workoutGenerator.CalculateRecommendedFocusGroups(exercises, FocusGroups, nowUtc, 3);
+        TopExercises = workoutGenerator.CalculateTopExercises(exercises, FocusGroups, nowUtc, 6);
         Draft = GetSession<WorkoutDraft>(DraftSessionKey);
         Active = GetSession<ActiveWorkout>(ActiveSessionKey);
     }

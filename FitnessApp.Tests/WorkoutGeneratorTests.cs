@@ -84,6 +84,91 @@ public class WorkoutGeneratorTests
             WorkoutGenerator.GetExerciseWeight(frequent, now));
     }
 
+    [Fact]
+    public void Probabilities_normalize_focus_and_exact_exercise_selection()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Full body" };
+        var chest = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Chest",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var back = new FocusMuscleGroup
+        {
+            Id = 11,
+            Name = "Back",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var exercises = new[]
+        {
+            CreateExercise(1, chest, "Push-up", 0, null),
+            CreateExercise(2, chest, "Bench press", 4, now.AddDays(-10)),
+            CreateExercise(3, back, "Row", 1, null)
+        };
+
+        var probabilities = new WorkoutGenerator(new Random(1))
+            .CalculateFocusProbabilities(exercises, [chest, back], now);
+
+        Assert.Equal(2, probabilities.Count);
+        Assert.InRange(probabilities.Sum(row => row.Percentage), 0.9999d, 1.0001d);
+        Assert.All(probabilities, row =>
+            Assert.InRange(row.Exercises.Sum(exercise => exercise.Percentage), 0d, row.Percentage + 0.0001d));
+        Assert.All(probabilities, row =>
+            Assert.All(row.Exercises, exercise =>
+                Assert.InRange(exercise.Percentage, 0d, 1d)));
+    }
+
+    [Fact]
+    public void Rankings_exclude_same_day_and_deleted_exercises()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Upper" };
+        var chest = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Chest",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var back = new FocusMuscleGroup
+        {
+            Id = 11,
+            Name = "Back",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var exercises = new[]
+        {
+            CreateExercise(1, chest, "Push-up", 0, null),
+            CreateExercise(2, chest, "Bench press", 5, now),
+            CreateExercise(3, back, "Row", 2, now.AddDays(-10)),
+            new Exercise
+            {
+                Id = 4,
+                Name = "Deleted pull",
+                FocusMuscleGroupId = back.Id,
+                FocusMuscleGroup = back,
+                IsDeleted = true
+            }
+        };
+
+        var generator = new WorkoutGenerator(new Random(1));
+        var probabilities = generator.CalculateFocusProbabilities(exercises, [chest, back], now);
+        var top = generator.CalculateTopExercises(exercises, [chest, back], now, 6);
+        var recommended = generator.CalculateRecommendedFocusGroups(exercises, [chest, back], now, 3);
+
+        Assert.DoesNotContain(probabilities.SelectMany(row => row.Exercises),
+            exercise => exercise.Name == "Bench press");
+        Assert.DoesNotContain(top, exercise => exercise.Name is "Bench press" or "Deleted pull");
+        Assert.Equal(2, top.Count);
+        Assert.Equal(2, recommended.Count);
+        Assert.Equal("Chest", recommended[0].Name);
+    }
+
     private static Exercise CreateExercise(
         int id,
         FocusMuscleGroup focus,
