@@ -16,6 +16,105 @@ namespace FitnessApp.Tests;
 public class WorkoutPageTests
 {
     [Fact]
+    public void Restart_clears_draft_and_active_workout_without_saving()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        using var context = new FitnessDbContext(options);
+        context.Database.EnsureCreated();
+
+        var draft = new WorkoutModel.WorkoutDraft { ExerciseCount = 7 };
+        var active = new WorkoutModel.ActiveWorkout
+        {
+            Rows =
+            [
+                new WorkoutModel.ActiveExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Unfinished exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var session = new MemorySession();
+        session.Set("Workout.Draft", JsonSerializer.SerializeToUtf8Bytes(draft));
+        session.Set("Workout.Active", JsonSerializer.SerializeToUtf8Bytes(active));
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        var result = page.OnPostRestart();
+
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.False(session.TryGetValue("Workout.Draft", out _));
+        Assert.False(session.TryGetValue("Workout.Active", out _));
+        Assert.Empty(context.WorkoutSessions);
+        Assert.Empty(context.ExerciseLogs);
+    }
+
+    [Fact]
+    public async Task OnGet_preserves_draft_and_active_workout_session_state()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var draft = new WorkoutModel.WorkoutDraft
+        {
+            ExerciseCount = 7,
+            SelectedFocusGroupIds = [10],
+            Exercises =
+            [
+                new WorkoutModel.WorkoutExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Persisted exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var active = new WorkoutModel.ActiveWorkout
+        {
+            Rows =
+            [
+                new WorkoutModel.ActiveExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Persisted active exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var session = new MemorySession();
+        session.Set("Workout.Draft", JsonSerializer.SerializeToUtf8Bytes(draft));
+        session.Set("Workout.Active", JsonSerializer.SerializeToUtf8Bytes(active));
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.NotNull(page.Draft);
+        Assert.Equal(7, page.Draft.ExerciseCount);
+        Assert.Equal("Persisted exercise", page.Draft.Exercises[0].Name);
+        Assert.NotNull(page.Active);
+        Assert.Equal("Persisted active exercise", page.Active.Rows[0].Name);
+    }
+
+    [Fact]
     public async Task End_saves_the_exercise_and_material_display_snapshots()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
