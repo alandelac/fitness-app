@@ -16,6 +16,26 @@ namespace FitnessApp.Tests;
 public class WorkoutPageTests
 {
     [Fact]
+    public void Workout_setup_renders_all_muscle_group_master_checkbox()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FitnessApp.csproj")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var markup = File.ReadAllText(Path.Combine(directory.FullName, "Pages", "Workout.cshtml"));
+
+        Assert.Contains("general-group-all-checkbox", markup);
+        Assert.Contains("id=\"general-all\"", markup);
+        Assert.Contains(">All</label>", markup);
+        Assert.Contains("allCheckbox?.addEventListener('change'", markup);
+        Assert.Contains("generalCheckboxes.forEach(general =>", markup);
+        Assert.Contains("focusCheckboxes.forEach(focus =>", markup);
+    }
+
+    [Fact]
     public void Restart_clears_draft_and_active_workout_without_saving()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
