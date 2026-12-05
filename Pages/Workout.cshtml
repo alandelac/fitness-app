@@ -335,6 +335,12 @@ else
                                     <label class="form-check-label" for="general-@group.Id">@group.Name</label>
                                 </div>
                             }
+                            <div class="form-check">
+                                <input class="form-check-input general-group-all-checkbox"
+                                       type="checkbox"
+                                       id="general-all" />
+                                <label class="form-check-label" for="general-all">All</label>
+                            </div>
                         </div>
                     </fieldset>
                     <fieldset>
@@ -386,6 +392,26 @@ else
                 (() => {
                     const generalCheckboxes = [...document.querySelectorAll('.general-group-checkbox')];
                     const focusCheckboxes = [...document.querySelectorAll('.focus-group-checkbox')];
+                    const allCheckbox = document.querySelector('.general-group-all-checkbox');
+
+                    const syncAllCheckbox = () => {
+                        if (!allCheckbox) return;
+                        allCheckbox.checked =
+                            generalCheckboxes.length > 0 &&
+                            focusCheckboxes.length > 0 &&
+                            generalCheckboxes.every(group => group.checked) &&
+                            focusCheckboxes.every(group => group.checked);
+                    };
+
+                    allCheckbox?.addEventListener('change', () => {
+                        generalCheckboxes.forEach(general => {
+                            general.checked = allCheckbox.checked;
+                        });
+                        focusCheckboxes.forEach(focus => {
+                            focus.checked = allCheckbox.checked;
+                        });
+                        syncAllCheckbox();
+                    });
 
                     generalCheckboxes.forEach(general => {
                         general.addEventListener('change', () => {
@@ -396,6 +422,7 @@ else
                                     focus.checked = general.checked;
                                 }
                             });
+                            syncAllCheckbox();
                         });
                     });
 
@@ -408,6 +435,7 @@ else
                                 .filter(item => item.dataset.generalId === generalId)
                                 .map(item => item.id);
                             general.checked = siblingIds.every(id => document.getElementById(id).checked);
+                            syncAllCheckbox();
                         });
                     });
 
