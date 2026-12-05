@@ -92,6 +92,14 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
         return RedirectToPage();
     }
 
+    public IActionResult OnPostRestart()
+    {
+        HttpContext.Session.Remove(DraftSessionKey);
+        HttpContext.Session.Remove(ActiveSessionKey);
+        TempData["WorkoutStatus"] = "Workout restarted. No incomplete workout was saved.";
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnPostRegenerateAsync()
     {
         var draft = GetSession<WorkoutDraft>(DraftSessionKey);
