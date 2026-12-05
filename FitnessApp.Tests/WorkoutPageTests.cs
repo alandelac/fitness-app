@@ -115,6 +115,60 @@ public class WorkoutPageTests
     }
 
     [Fact]
+    public async Task OnGet_loads_probability_and_recommendation_tables()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var muscle = new MuscleGroup { Name = "Upper" };
+        var chest = new FocusMuscleGroup
+        {
+            Name = "Chest",
+            MuscleGroup = muscle
+        };
+        var back = new FocusMuscleGroup
+        {
+            Name = "Back",
+            MuscleGroup = muscle
+        };
+        context.Exercises.AddRange(
+            new Exercise
+            {
+                Name = "Push-up",
+                FocusMuscleGroup = chest,
+                TotalTimesDone = 1,
+                LikeRating = 3
+            },
+            new Exercise
+            {
+                Name = "Row",
+                FocusMuscleGroup = back,
+                TotalTimesDone = 0,
+                LikeRating = 4
+            });
+        await context.SaveChangesAsync();
+
+        var httpContext = new DefaultHttpContext { Session = new MemorySession() };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.Equal(2, page.FocusProbabilities.Count);
+        Assert.InRange(page.FocusProbabilities.Sum(row => row.Percentage), 0.9999d, 1.0001d);
+        Assert.Equal("Back", page.RecommendedFocusGroups[0].Name);
+        Assert.Equal(2, page.TopExercises.Count);
+    }
+
+    [Fact]
     public async Task End_saves_the_exercise_and_material_display_snapshots()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");

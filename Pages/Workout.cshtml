@@ -178,7 +178,7 @@ else if (Model.Draft is not null)
 }
 else
 {
-    <div class="card border-0 bg-light">
+    <div class="card border-0 bg-light mb-4">
         <div class="card-body text-center py-5">
             <h2 class="h5">Ready for a workout?</h2>
             <p class="text-muted mb-3">Choose muscle groups and the app will generate an exercise list.</p>
@@ -189,6 +189,120 @@ else
                     disabled="@(Model.FocusGroups.Count == 0)">
                 Start workout
             </button>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h2 class="h6 mb-0">Recommended workout</h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Muscle group</th>
+                                <th scope="col" class="text-end">Completions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var focus in Model.RecommendedFocusGroups)
+                            {
+                                <tr>
+                                    <td>@focus.Name</td>
+                                    <td class="text-end">@focus.TotalTimesDone</td>
+                                </tr>
+                            }
+                            @if (Model.RecommendedFocusGroups.Count == 0)
+                            {
+                                <tr><td colspan="2" class="text-muted">No eligible focus groups.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h2 class="h6 mb-0">Top 6 exercises</h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Exercise</th>
+                                <th scope="col" class="text-end">Probability</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var exercise in Model.TopExercises)
+                            {
+                                <tr>
+                                    <td>@exercise.Name</td>
+                                    <td class="text-end">@($"{exercise.Percentage * 100:0.##}%")</td>
+                                </tr>
+                            }
+                            @if (Model.TopExercises.Count == 0)
+                            {
+                                <tr><td colspan="2" class="text-muted">No eligible exercises.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="h6 mb-0">Focus group probabilities</h2>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Muscle group</th>
+                        <th scope="col" class="text-end">Probability</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var focus in Model.FocusProbabilities)
+                    {
+                        var collapseId = $"focusProbability{focus.Id}";
+                        <tr role="button"
+                            data-bs-toggle="collapse"
+                            data-bs-target="#@collapseId"
+                            aria-expanded="false"
+                            aria-controls="@collapseId">
+                            <td>
+                                <span class="me-2">&#9654;</span>@focus.Name
+                            </td>
+                            <td class="text-end">@($"{focus.Percentage * 100:0.##}%")</td>
+                        </tr>
+                        <tr class="collapse" id="@collapseId">
+                            <td colspan="2" class="p-0">
+                                <table class="table table-sm table-light mb-0">
+                                    <tbody>
+                                        @foreach (var exercise in focus.Exercises)
+                                        {
+                                            <tr>
+                                                <td class="ps-4">@exercise.Name</td>
+                                                <td class="text-end pe-3">@($"{exercise.Percentage * 100:0.##}%")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.FocusProbabilities.Count == 0)
+                    {
+                        <tr><td colspan="2" class="text-muted">No eligible focus groups.</td></tr>
+                    }
+                </tbody>
+            </table>
         </div>
     </div>
 }
