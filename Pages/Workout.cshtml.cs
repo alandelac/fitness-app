@@ -193,6 +193,8 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
         var active = GetSession<ActiveWorkout>(ActiveSessionKey);
         if (active is null)
         {
+            TempData["WorkoutStatus"] =
+                "The active workout is no longer available. It may have expired or been restarted.";
             return RedirectToPage();
         }
 
