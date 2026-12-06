@@ -310,12 +310,25 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
             .AsNoTracking()
             .Include(group => group.FocusGroups)
             .Where(group => group.FocusGroups.Any(focus => !focus.IsDeleted))
+            .OrderBy(group => group.Name)
+            .ThenBy(group => group.Id)
             .ToListAsync();
         FocusGroups = await db.FocusMuscleGroups
             .AsNoTracking()
             .Include(group => group.MuscleGroup)
             .Where(group => !group.IsDeleted)
+            .OrderBy(group => group.MuscleGroup.Name)
+            .ThenBy(group => group.Name)
+            .ThenBy(group => group.Id)
             .ToListAsync();
+        foreach (var generalGroup in GeneralGroups)
+        {
+            generalGroup.FocusGroups = generalGroup.FocusGroups
+                .Where(focus => !focus.IsDeleted)
+                .OrderBy(focus => focus.Name)
+                .ThenBy(focus => focus.Id)
+                .ToList();
+        }
         EquipmentItems = await db.EquipmentItems
             .AsNoTracking()
             .Include(item => item.EquipmentType)
@@ -379,6 +392,22 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
         var typeName = item.EquipmentType?.Name ?? "Material";
         var load = FormatEquipmentLoad(item);
         return load is null ? typeName : $"{typeName} ({load})";
+    }
+
+    public static string GetGroupColor(int groupIndex)
+    {
+        string[] palette =
+        [
+            "#2563eb",
+            "#dc2626",
+            "#d97706",
+            "#16a34a",
+            "#7c3aed",
+            "#0891b2",
+            "#db2777",
+            "#65a30d"
+        ];
+        return palette[groupIndex % palette.Length];
     }
 
     public static string? FormatEquipmentLoad(EquipmentItem item)

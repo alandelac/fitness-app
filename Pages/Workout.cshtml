@@ -4,6 +4,32 @@
     ViewData["Title"] = "Workout";
 }
 
+<style>
+    .muscle-group-option {
+        border-left: 4px solid var(--muscle-group-color);
+        border-radius: .25rem;
+        background: color-mix(in srgb, var(--muscle-group-color) 8%, transparent);
+        padding: .5rem .65rem;
+    }
+
+    .muscle-group-dot {
+        display: inline-block;
+        width: .75rem;
+        height: .75rem;
+        margin-right: .25rem;
+        border-radius: 50%;
+        background: var(--muscle-group-color);
+    }
+
+    .muscle-focus-section {
+        border-left: 4px solid var(--muscle-group-color);
+        border-radius: .25rem;
+        background: color-mix(in srgb, var(--muscle-group-color) 5%, transparent);
+        padding: .75rem;
+        margin-bottom: .75rem;
+    }
+</style>
+
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
     <div>
         <h1 class="mb-1">Workout</h1>
@@ -319,13 +345,15 @@ else
                     <fieldset class="mb-4">
                         <legend class="fs-6">General groups</legend>
                         <div class="d-flex flex-wrap gap-2">
-                            @foreach (var group in Model.GeneralGroups)
+                            @for (var generalIndex = 0; generalIndex < Model.GeneralGroups.Count; generalIndex++)
                             {
+                                var group = Model.GeneralGroups[generalIndex];
+                                var groupColor = WorkoutModel.GetGroupColor(generalIndex);
                                 var focusIds = group.FocusGroups
                                     .Where(focus => !focus.IsDeleted)
                                     .Select(focus => focus.Id)
                                     .ToArray();
-                                <div class="form-check">
+                                <div class="form-check muscle-group-option" style="--muscle-group-color: @groupColor;">
                                     <input class="form-check-input general-group-checkbox"
                                            type="checkbox"
                                            name="Input.SelectedGeneralGroupIds"
@@ -345,18 +373,31 @@ else
                     </fieldset>
                     <fieldset>
                         <legend class="fs-6">Focus groups</legend>
-                        <div class="d-flex flex-wrap gap-2">
-                            @foreach (var group in Model.FocusGroups)
+                        <div class="muscle-focus-list">
+                            @for (var generalIndex = 0; generalIndex < Model.GeneralGroups.Count; generalIndex++)
                             {
-                                <div class="form-check">
-                                    <input class="form-check-input focus-group-checkbox"
-                                           type="checkbox"
-                                           name="Input.SelectedFocusGroupIds"
-                                           value="@group.Id"
-                                           id="focus-@group.Id"
-                                           data-general-id="@group.MuscleGroupId" />
-                                    <label class="form-check-label" for="focus-@group.Id">@group.Name</label>
-                                </div>
+                                var generalGroup = Model.GeneralGroups[generalIndex];
+                                var groupColor = WorkoutModel.GetGroupColor(generalIndex);
+                                <section class="muscle-focus-section" style="--muscle-group-color: @groupColor;">
+                                    <h3 class="h6 mb-2">
+                                        <span class="muscle-group-dot" aria-hidden="true"></span>
+                                        @generalGroup.Name
+                                    </h3>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var focusGroup in generalGroup.FocusGroups.Where(focus => !focus.IsDeleted))
+                                        {
+                                            <div class="form-check muscle-group-option">
+                                                <input class="form-check-input focus-group-checkbox"
+                                                       type="checkbox"
+                                                       name="Input.SelectedFocusGroupIds"
+                                                       value="@focusGroup.Id"
+                                                       id="focus-@focusGroup.Id"
+                                                       data-general-id="@focusGroup.MuscleGroupId" />
+                                                <label class="form-check-label" for="focus-@focusGroup.Id">@focusGroup.Name</label>
+                                            </div>
+                                        }
+                                    </div>
+                                </section>
                             }
                         </div>
                     </fieldset>
