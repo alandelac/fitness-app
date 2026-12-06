@@ -60,6 +60,56 @@ public class WorkoutPageTests
         Assert.Contains("allCheckbox?.addEventListener('change'", markup);
         Assert.Contains("generalCheckboxes.forEach(general =>", markup);
         Assert.Contains("focusCheckboxes.forEach(focus =>", markup);
+        Assert.Contains("muscle-focus-section", markup);
+        Assert.Contains("muscle-group-dot", markup);
+        Assert.Contains("--muscle-group-color", markup);
+    }
+
+    [Fact]
+    public async Task OnGet_orders_general_groups_and_focus_groups_alphabetically()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var legs = new MuscleGroup { Name = "Legs" };
+        var arms = new MuscleGroup { Name = "Arms" };
+        context.MuscleGroups.AddRange(legs, arms);
+        context.FocusMuscleGroups.AddRange(
+            new FocusMuscleGroup { Name = "Triceps", MuscleGroup = arms },
+            new FocusMuscleGroup { Name = "Calves", MuscleGroup = legs },
+            new FocusMuscleGroup { Name = "Biceps", MuscleGroup = arms });
+        await context.SaveChangesAsync();
+
+        var httpContext = new DefaultHttpContext { Session = new MemorySession() };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.Equal(["Arms", "Legs"], page.GeneralGroups.Select(group => group.Name).ToArray());
+        Assert.Equal(["Biceps", "Triceps"], page.GeneralGroups[0].FocusGroups.Select(group => group.Name).ToArray());
+        Assert.Equal(["Calves"], page.GeneralGroups[1].FocusGroups.Select(group => group.Name).ToArray());
+        Assert.Equal(
+            ["Biceps", "Triceps", "Calves"],
+            page.FocusGroups.Select(group => group.Name).ToArray());
+    }
+
+    [Fact]
+    public void Group_colors_are_deterministic_and_cycle_through_the_palette()
+    {
+        var first = WorkoutModel.GetGroupColor(0);
+        var ninth = WorkoutModel.GetGroupColor(8);
+
+        Assert.Equal(first, ninth);
+        Assert.NotEqual(first, WorkoutModel.GetGroupColor(1));
     }
 
     [Fact]
