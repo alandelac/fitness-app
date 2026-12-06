@@ -10,11 +10,38 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace FitnessApp.Tests;
 
 public class WorkoutPageTests
 {
+    [Fact]
+    public void Session_configuration_uses_workout_safe_defaults_and_rejects_invalid_values()
+    {
+        var configuration = new ConfigurationBuilder().Build();
+        Assert.Equal(
+            TimeSpan.FromMinutes(SessionConfiguration.DefaultIdleTimeoutMinutes),
+            SessionConfiguration.GetIdleTimeout(configuration));
+
+        configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Session:IdleTimeoutMinutes"] = "90"
+            })
+            .Build();
+        Assert.Equal(TimeSpan.FromMinutes(90), SessionConfiguration.GetIdleTimeout(configuration));
+
+        configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Session:IdleTimeoutMinutes"] = "0"
+            })
+            .Build();
+        Assert.Throws<InvalidOperationException>(() =>
+            SessionConfiguration.GetIdleTimeout(configuration));
+    }
+
     [Fact]
     public void Workout_setup_renders_all_muscle_group_master_checkbox()
     {
@@ -186,6 +213,34 @@ public class WorkoutPageTests
         Assert.InRange(page.FocusProbabilities.Sum(row => row.Percentage), 0.9999d, 1.0001d);
         Assert.Equal("Back", page.RecommendedFocusGroups[0].Name);
         Assert.Equal(2, page.TopExercises.Count);
+    }
+
+    [Fact]
+    public async Task End_with_missing_active_workout_shows_expired_status()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var httpContext = new DefaultHttpContext { Session = new MemorySession() };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        var result = await page.OnPostEndAsync();
+
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.Equal(
+            "The active workout is no longer available. It may have expired or been restarted.",
+            page.TempData["WorkoutStatus"]);
+        Assert.Empty(context.WorkoutSessions);
+        Assert.Empty(context.ExerciseLogs);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ builder.Services.AddSession(options =>
 {
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.IdleTimeout = SessionConfiguration.GetIdleTimeout(builder.Configuration);
 });
 builder.WebHost.ConfigureKestrel(options =>
     options.Limits.MaxRequestBodySize = 110 * 1024 * 1024);

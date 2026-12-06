@@ -9,6 +9,7 @@ services:
       ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
       ExerciseMediaStorage__RootPath: "/data/media"
       ExerciseMediaStorage__MaxUploadBytes: "104857600"
+      Session__IdleTimeoutMinutes: "720"
     volumes:
       - fitness-data:/data
     restart: unless-stopped

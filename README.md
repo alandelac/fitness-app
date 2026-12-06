@@ -23,6 +23,8 @@ The initial workout page also shows the current weighted probabilities using all
 
 After generation, the summary can be regenerated or accepted. The active workout table tracks done exercises and allows changes to materials, set count, repetitions or duration, and likeness. Details open the existing exercise description/media when available. Ending a workout saves only done exercises; it creates one workout session and historical exercise logs/sets/equipment links. Completion counters and last-performed dates advance once per completed exercise. Material and likeness edits are applied to the catalog for future sessions, but the completed workout keeps the original likeness and material snapshot. Exercise name, focus group, and material display/load details are also snapshotted for history, so later catalog edits do not rewrite older records. The History page shows completed sessions newest first, with ordered exercise logs and summaries of matching set metrics. Set/repetition/duration edits are saved as the actual completed set values and become future planning targets.
 
+Active workout state is retained for 12 hours of browser-session inactivity by default, preventing long workouts from expiring after the standard 20-minute ASP.NET session timeout. Override `Session__IdleTimeoutMinutes` in the environment to choose a value from 1 minute to 7 days. Expired or cleared active workouts now show a status explaining that the workout is no longer available instead of silently redirecting.
+
 The `Restart workout` button is available at every workout stage. It discards the setup draft or active workout and returns to the initial page without saving a workout session or counting completed exercises. Navigation to another page and back preserves the current workout stage. Closing and reopening the browser starts a new session and resets the workout.
 
 The Statistics page is a read-only dashboard built from completed workout sessions and their historical exercise logs. It shows total workouts, exercise completions, unique exercises, active training days, most/least performed active exercises, monthly workout activity, the top exercise names, focus-group distribution, and the five newest workouts. Rankings and focus-group summaries use the snapshot names saved in history, so later exercise renames or soft deletions do not rewrite earlier statistics.
@@ -42,6 +44,8 @@ docker compose up --build
 Open [http://localhost:8080](http://localhost:8080). Compose mounts a named volume at `/data`, and the app stores its SQLite database at `/data/fitness.db`. The volume survives container rebuilds and `docker compose down`; `docker compose down --volumes` removes it and permanently deletes the database.
 
 Compose also stores exercise media at `/data/media`, so local photos and videos persist across container replacement. The storage root and 100 MB upload limit are configurable with `ExerciseMediaStorage__RootPath` and `ExerciseMediaStorage__MaxUploadBytes`.
+
+Compose keeps active browser workout state for 720 minutes (12 hours) by default. Override `Session__IdleTimeoutMinutes` if a different idle timeout is needed.
 
 ### Build in the repository, run from another folder
 
@@ -64,6 +68,7 @@ services:
       ConnectionStrings__FitnessDatabase: "Data Source=/data/fitness.db"
       ExerciseMediaStorage__RootPath: "/data/media"
       ExerciseMediaStorage__MaxUploadBytes: "104857600"
+      Session__IdleTimeoutMinutes: "720"
     volumes:
       - fitness-data:/data
     restart: unless-stopped
