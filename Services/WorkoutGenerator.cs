@@ -108,6 +108,117 @@ public class WorkoutGenerator
         return completionWeight * recencyWeight * ratingWeight;
     }
 
+    public IReadOnlyList<FocusProbabilityRow> CalculateFocusProbabilities(
+        IReadOnlyList<Exercise> exercises,
+        IReadOnlyList<FocusMuscleGroup> focusGroups,
+        DateTime nowUtc)
+    {
+        var eligible = GetEligibleExercises(exercises, nowUtc);
+        var candidates = focusGroups
+            .Where(group => !group.IsDeleted)
+            .Select(group => new
+            {
+                Group = group,
+                Exercises = eligible.Where(exercise => exercise.FocusMuscleGroupId == group.Id).ToList()
+            })
+            .Where(candidate => candidate.Exercises.Count > 0)
+            .Select(candidate => new
+            {
+                candidate.Group,
+                candidate.Exercises,
+                Weight = Math.Max(0.0001d, CalculateFocusWeight(candidate.Group.Id, exercises, nowUtc))
+            })
+            .ToList();
+
+        var focusTotal = candidates.Sum(candidate => candidate.Weight);
+        if (focusTotal <= 0d)
+        {
+            return [];
+        }
+
+        return candidates
+            .Select(candidate =>
+            {
+                var focusProbability = candidate.Weight / focusTotal;
+                var exerciseTotal = candidate.Exercises
+                    .Sum(exercise => Math.Max(0.0001d, GetExerciseWeight(exercise, nowUtc)));
+                var exerciseRows = candidate.Exercises
+                    .Select(exercise =>
+                    {
+                        var exerciseWeight = Math.Max(0.0001d, GetExerciseWeight(exercise, nowUtc));
+                        var exerciseProbability = exerciseTotal > 0d
+                            ? focusProbability * exerciseWeight / exerciseTotal
+                            : 0d;
+                        return new ExerciseProbabilityRow(exercise.Id, exercise.Name, exerciseProbability);
+                    })
+                    .OrderByDescending(row => row.Percentage)
+                    .ThenBy(row => row.Name)
+                    .ToList();
+
+                return new FocusProbabilityRow(
+                    candidate.Group.Id,
+                    candidate.Group.Name,
+                    focusProbability,
+                    exerciseRows);
+            })
+            .OrderByDescending(row => row.Percentage)
+            .ThenBy(row => row.Name)
+            .ToList();
+    }
+
+    public IReadOnlyList<ExerciseProbabilityRow> CalculateTopExercises(
+        IReadOnlyList<Exercise> exercises,
+        IReadOnlyList<FocusMuscleGroup> focusGroups,
+        DateTime nowUtc,
+        int count)
+    {
+        return CalculateFocusProbabilities(exercises, focusGroups, nowUtc)
+            .SelectMany(focus => focus.Exercises)
+            .OrderByDescending(row => row.Percentage)
+            .ThenBy(row => row.Name)
+            .Take(Math.Max(0, count))
+            .ToList();
+    }
+
+    public IReadOnlyList<RecommendedFocusRow> CalculateRecommendedFocusGroups(
+        IReadOnlyList<Exercise> exercises,
+        IReadOnlyList<FocusMuscleGroup> focusGroups,
+        DateTime nowUtc,
+        int count)
+    {
+        var eligible = GetEligibleExercises(exercises, nowUtc);
+        return focusGroups
+            .Where(group => !group.IsDeleted)
+            .Select(group =>
+            {
+                var groupExercises = eligible
+                    .Where(exercise => exercise.FocusMuscleGroupId == group.Id)
+                    .ToList();
+                return new RecommendedFocusRow(
+                    group.Id,
+                    group.Name,
+                    groupExercises.Sum(exercise => exercise.TotalTimesDone),
+                    groupExercises.Count);
+            })
+            .Where(row => row.ExerciseCount > 0)
+            .OrderBy(row => row.TotalTimesDone)
+            .ThenBy(row => row.Name)
+            .Take(Math.Max(0, count))
+            .ToList();
+    }
+
+    private static IReadOnlyList<Exercise> GetEligibleExercises(
+        IReadOnlyList<Exercise> exercises,
+        DateTime nowUtc)
+    {
+        var today = nowUtc.Date;
+        return exercises
+            .Where(exercise => !exercise.IsDeleted)
+            .Where(exercise => exercise.LastPerformedAtUtc is null ||
+                exercise.LastPerformedAtUtc.Value.ToUniversalTime().Date != today)
+            .ToList();
+    }
+
     private T ChooseWeighted<T>(IEnumerable<T> items, Func<T, double> weightSelector)
     {
         var candidates = items
@@ -126,3 +237,20 @@ public class WorkoutGenerator
         return candidates[^1].Item;
     }
 }
+
+public sealed record FocusProbabilityRow(
+    int Id,
+    string Name,
+    double Percentage,
+    IReadOnlyList<ExerciseProbabilityRow> Exercises);
+
+public sealed record ExerciseProbabilityRow(
+    int Id,
+    string Name,
+    double Percentage);
+
+public sealed record RecommendedFocusRow(
+    int Id,
+    string Name,
+    int TotalTimesDone,
+    int ExerciseCount);

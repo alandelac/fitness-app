@@ -16,6 +16,179 @@ namespace FitnessApp.Tests;
 public class WorkoutPageTests
 {
     [Fact]
+    public void Workout_setup_renders_all_muscle_group_master_checkbox()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FitnessApp.csproj")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var markup = File.ReadAllText(Path.Combine(directory.FullName, "Pages", "Workout.cshtml"));
+
+        Assert.Contains("general-group-all-checkbox", markup);
+        Assert.Contains("id=\"general-all\"", markup);
+        Assert.Contains(">All</label>", markup);
+        Assert.Contains("allCheckbox?.addEventListener('change'", markup);
+        Assert.Contains("generalCheckboxes.forEach(general =>", markup);
+        Assert.Contains("focusCheckboxes.forEach(focus =>", markup);
+    }
+
+    [Fact]
+    public void Restart_clears_draft_and_active_workout_without_saving()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        using var context = new FitnessDbContext(options);
+        context.Database.EnsureCreated();
+
+        var draft = new WorkoutModel.WorkoutDraft { ExerciseCount = 7 };
+        var active = new WorkoutModel.ActiveWorkout
+        {
+            Rows =
+            [
+                new WorkoutModel.ActiveExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Unfinished exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var session = new MemorySession();
+        session.Set("Workout.Draft", JsonSerializer.SerializeToUtf8Bytes(draft));
+        session.Set("Workout.Active", JsonSerializer.SerializeToUtf8Bytes(active));
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        var result = page.OnPostRestart();
+
+        Assert.IsType<RedirectToPageResult>(result);
+        Assert.False(session.TryGetValue("Workout.Draft", out _));
+        Assert.False(session.TryGetValue("Workout.Active", out _));
+        Assert.Empty(context.WorkoutSessions);
+        Assert.Empty(context.ExerciseLogs);
+    }
+
+    [Fact]
+    public async Task OnGet_preserves_draft_and_active_workout_session_state()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var draft = new WorkoutModel.WorkoutDraft
+        {
+            ExerciseCount = 7,
+            SelectedFocusGroupIds = [10],
+            Exercises =
+            [
+                new WorkoutModel.WorkoutExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Persisted exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var active = new WorkoutModel.ActiveWorkout
+        {
+            Rows =
+            [
+                new WorkoutModel.ActiveExerciseRow
+                {
+                    ExerciseId = 42,
+                    Name = "Persisted active exercise",
+                    FocusName = "Chest"
+                }
+            ]
+        };
+        var session = new MemorySession();
+        session.Set("Workout.Draft", JsonSerializer.SerializeToUtf8Bytes(draft));
+        session.Set("Workout.Active", JsonSerializer.SerializeToUtf8Bytes(active));
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.NotNull(page.Draft);
+        Assert.Equal(7, page.Draft.ExerciseCount);
+        Assert.Equal("Persisted exercise", page.Draft.Exercises[0].Name);
+        Assert.NotNull(page.Active);
+        Assert.Equal("Persisted active exercise", page.Active.Rows[0].Name);
+    }
+
+    [Fact]
+    public async Task OnGet_loads_probability_and_recommendation_tables()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var muscle = new MuscleGroup { Name = "Upper" };
+        var chest = new FocusMuscleGroup
+        {
+            Name = "Chest",
+            MuscleGroup = muscle
+        };
+        var back = new FocusMuscleGroup
+        {
+            Name = "Back",
+            MuscleGroup = muscle
+        };
+        context.Exercises.AddRange(
+            new Exercise
+            {
+                Name = "Push-up",
+                FocusMuscleGroup = chest,
+                TotalTimesDone = 1,
+                LikeRating = 3
+            },
+            new Exercise
+            {
+                Name = "Row",
+                FocusMuscleGroup = back,
+                TotalTimesDone = 0,
+                LikeRating = 4
+            });
+        await context.SaveChangesAsync();
+
+        var httpContext = new DefaultHttpContext { Session = new MemorySession() };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.Equal(2, page.FocusProbabilities.Count);
+        Assert.InRange(page.FocusProbabilities.Sum(row => row.Percentage), 0.9999d, 1.0001d);
+        Assert.Equal("Back", page.RecommendedFocusGroups[0].Name);
+        Assert.Equal(2, page.TopExercises.Count);
+    }
+
+    [Fact]
     public async Task End_saves_the_exercise_and_material_display_snapshots()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
