@@ -91,7 +91,7 @@
                         <tr>
                             <td>
                                 <input type="hidden" name="ActiveExercises[@index].ExerciseId" value="@row.ExerciseId" />
-                                <input class="form-check-input" type="checkbox"
+                                <input class="form-check-input active-exercise-done-checkbox" type="checkbox"
                                        name="ActiveExercises[@index].Done" value="true"
                                        aria-label="Mark @row.Name done" />
                             </td>
@@ -168,6 +168,20 @@
                         </tr>
                     }
                 </tbody>
+                @if (Model.Active.Rows.Count > 0)
+                {
+                    <tfoot>
+                        <tr>
+                            <td colspan="6" class="border-0 pt-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary"
+                                        id="markAllExercisesDone">
+                                    Mark all done
+                                </button>
+                            </td>
+                        </tr>
+                    </tfoot>
+                }
             </table>
         </div>
     </form>
@@ -477,6 +491,14 @@ else
                                 .map(item => item.id);
                             general.checked = siblingIds.every(id => document.getElementById(id).checked);
                             syncAllCheckbox();
+                        });
+                    });
+
+                    const markAllDoneButton = document.getElementById('markAllExercisesDone');
+                    const activeExerciseDoneCheckboxes = [...document.querySelectorAll('.active-exercise-done-checkbox')];
+                    markAllDoneButton?.addEventListener('click', () => {
+                        activeExerciseDoneCheckboxes.forEach(checkbox => {
+                            checkbox.checked = true;
                         });
                     });
 

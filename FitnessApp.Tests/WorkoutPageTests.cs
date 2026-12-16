@@ -66,6 +66,26 @@ public class WorkoutPageTests
     }
 
     [Fact]
+    public void Active_workout_renders_mark_all_done_button_and_script()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FitnessApp.csproj")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var markup = File.ReadAllText(Path.Combine(directory.FullName, "Pages", "Workout.cshtml"));
+
+        Assert.Contains("active-exercise-done-checkbox", markup);
+        Assert.Contains("id=\"markAllExercisesDone\"", markup);
+        Assert.Contains("type=\"button\"", markup);
+        Assert.Contains("Mark all done", markup);
+        Assert.Contains("markAllDoneButton?.addEventListener('click'", markup);
+        Assert.Contains("checkbox.checked = true;", markup);
+    }
+
+    [Fact]
     public async Task OnGet_orders_general_groups_and_focus_groups_alphabetically()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
