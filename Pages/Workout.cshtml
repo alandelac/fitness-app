@@ -349,9 +349,8 @@ else
 
 <div class="modal fade" id="workoutSetupModal" tabindex="-1" aria-labelledby="workoutSetupTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable modal-lg">
-        <div class="modal-content">
-            <form method="post" asp-page-handler="Generate">
-                <div class="modal-header">
+        <form method="post" asp-page-handler="Generate" class="modal-content">
+            <div class="modal-header">
                     <h2 class="modal-title fs-5" id="workoutSetupTitle">Choose muscle groups</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -420,12 +419,11 @@ else
                         <input asp-for="Input.ExerciseCount" class="form-control" type="number" min="1" max="50" />
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Generate workout</button>
-                </div>
-            </form>
-        </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Generate workout</button>
+            </div>
+        </form>
     </div>
 </div>
 
