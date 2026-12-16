@@ -16,13 +16,16 @@ public class WorkoutGenerator
         IReadOnlyList<FocusMuscleGroup> focusGroups,
         IReadOnlyList<int> selectedFocusGroupIds,
         int exerciseCount,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        IReadOnlyList<int>? selectedEquipmentTypeIds = null)
     {
         var today = nowUtc.Date;
+        var selectedEquipmentTypes = selectedEquipmentTypeIds?.ToHashSet();
         var eligible = exercises
             .Where(exercise => !exercise.IsDeleted)
             .Where(exercise => exercise.LastPerformedAtUtc is null ||
                 exercise.LastPerformedAtUtc.Value.ToUniversalTime().Date != today)
+            .Where(exercise => MatchesSelectedEquipmentTypes(exercise, selectedEquipmentTypes))
             .ToList();
 
         var selectedFocusIds = selectedFocusGroupIds
@@ -76,6 +79,20 @@ public class WorkoutGenerator
         }
 
         return selected;
+    }
+
+    private static bool MatchesSelectedEquipmentTypes(
+        Exercise exercise,
+        HashSet<int>? selectedEquipmentTypes)
+    {
+        if (selectedEquipmentTypes is null)
+        {
+            return true;
+        }
+
+        return exercise.RequiredEquipment
+            .Where(link => link.EquipmentItem is not null && !link.EquipmentItem.IsDeleted)
+            .All(link => selectedEquipmentTypes.Contains(link.EquipmentItem.EquipmentTypeId));
     }
 
     private static double CalculateFocusWeight(

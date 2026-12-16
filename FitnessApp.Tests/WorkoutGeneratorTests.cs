@@ -169,6 +169,101 @@ public class WorkoutGeneratorTests
         Assert.Equal("Chest", recommended[0].Name);
     }
 
+    [Fact]
+    public void Generate_filters_by_equipment_type_and_always_includes_no_material_exercises()
+    {
+        var muscle = new MuscleGroup { Id = 1, Name = "Upper" };
+        var focus = new FocusMuscleGroup
+        {
+            Id = 10,
+            Name = "Back",
+            MuscleGroupId = muscle.Id,
+            MuscleGroup = muscle
+        };
+        var bandType = new EquipmentType { Id = 100, Name = "Elastic Band" };
+        var dumbbellType = new EquipmentType { Id = 101, Name = "Dumbbell" };
+        var greenBand = new EquipmentItem
+        {
+            Id = 1000,
+            EquipmentTypeId = bandType.Id,
+            EquipmentType = bandType,
+            BandColor = "Green"
+        };
+        var blueBand = new EquipmentItem
+        {
+            Id = 1001,
+            EquipmentTypeId = bandType.Id,
+            EquipmentType = bandType,
+            BandColor = "Blue"
+        };
+        var dumbbell = new EquipmentItem
+        {
+            Id = 1002,
+            EquipmentTypeId = dumbbellType.Id,
+            EquipmentType = dumbbellType,
+            WeightValue = 10,
+            WeightUnit = WeightUnit.Kilograms
+        };
+
+        var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+        var bodyweight = CreateExercise(1, focus, "Bodyweight Row", 0, null);
+        var bandExercise = CreateExercise(2, focus, "Band Pull", 0, null);
+        bandExercise.RequiredEquipment.Add(new ExerciseEquipment
+        {
+            ExerciseId = bandExercise.Id,
+            EquipmentItemId = greenBand.Id,
+            EquipmentItem = greenBand
+        });
+        var dumbbellExercise = CreateExercise(3, focus, "Dumbbell Row", 0, null);
+        dumbbellExercise.RequiredEquipment.Add(new ExerciseEquipment
+        {
+            ExerciseId = dumbbellExercise.Id,
+            EquipmentItemId = dumbbell.Id,
+            EquipmentItem = dumbbell
+        });
+        var comboExercise = CreateExercise(4, focus, "Combo Row", 0, null);
+        comboExercise.RequiredEquipment.Add(new ExerciseEquipment
+        {
+            ExerciseId = comboExercise.Id,
+            EquipmentItemId = blueBand.Id,
+            EquipmentItem = blueBand
+        });
+        comboExercise.RequiredEquipment.Add(new ExerciseEquipment
+        {
+            ExerciseId = comboExercise.Id,
+            EquipmentItemId = dumbbell.Id,
+            EquipmentItem = dumbbell
+        });
+
+        var exercises = new[] { bodyweight, bandExercise, dumbbellExercise, comboExercise };
+        var generator = new WorkoutGenerator(new Random(5));
+
+        var bandOnly = generator.Generate(
+            exercises,
+            [focus],
+            [focus.Id],
+            6,
+            now,
+            [bandType.Id]);
+
+        Assert.Equal(2, bandOnly.Count);
+        Assert.Contains(bandOnly, item => item.Id == bodyweight.Id);
+        Assert.Contains(bandOnly, item => item.Id == bandExercise.Id);
+        Assert.DoesNotContain(bandOnly, item => item.Id == dumbbellExercise.Id);
+        Assert.DoesNotContain(bandOnly, item => item.Id == comboExercise.Id);
+
+        var noMaterials = generator.Generate(
+            exercises,
+            [focus],
+            [focus.Id],
+            6,
+            now,
+            []);
+
+        Assert.Single(noMaterials);
+        Assert.Equal(bodyweight.Id, noMaterials[0].Id);
+    }
+
     private static Exercise CreateExercise(
         int id,
         FocusMuscleGroup focus,

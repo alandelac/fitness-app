@@ -15,6 +15,7 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
 
     public IReadOnlyList<MuscleGroup> GeneralGroups { get; private set; } = [];
     public IReadOnlyList<FocusMuscleGroup> FocusGroups { get; private set; } = [];
+    public IReadOnlyList<EquipmentType> EquipmentTypes { get; private set; } = [];
     public IReadOnlyList<EquipmentItem> EquipmentItems { get; private set; } = [];
     public IReadOnlyList<FocusProbabilityRow> FocusProbabilities { get; private set; } = [];
     public IReadOnlyList<RecommendedFocusRow> RecommendedFocusGroups { get; private set; } = [];
@@ -49,6 +50,15 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
             return RedirectToPage();
         }
 
+        var selectedEquipmentTypeIds = Input.SelectedEquipmentTypeIds?.Distinct().ToArray() ?? [];
+        var validEquipmentTypeIds = selectedEquipmentTypeIds.Length == 0
+            ? new List<int>()
+            : await db.EquipmentTypes
+                .Where(type => selectedEquipmentTypeIds.Contains(type.Id) &&
+                    type.Items.Any(item => !item.IsDeleted))
+                .Select(type => type.Id)
+                .ToListAsync();
+
         var exercises = await db.Exercises
             .AsNoTracking()
             .Include(exercise => exercise.FocusMuscleGroup)
@@ -67,11 +77,13 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
             focusGroups,
             validFocusIds,
             count,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            validEquipmentTypeIds);
 
         var draft = new WorkoutDraft
         {
             SelectedFocusGroupIds = validFocusIds,
+            SelectedEquipmentTypeIds = validEquipmentTypeIds,
             ExerciseCount = count,
             Exercises = generated.Select(exercise => new WorkoutExerciseRow
             {
@@ -128,7 +140,8 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
             focusGroups,
             draft.SelectedFocusGroupIds,
             draft.ExerciseCount,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            draft.SelectedEquipmentTypeIds);
 
         draft.Exercises = generated.Select(exercise => new WorkoutExerciseRow
         {
@@ -329,6 +342,12 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
                 .ThenBy(focus => focus.Id)
                 .ToList();
         }
+        EquipmentTypes = await db.EquipmentTypes
+            .AsNoTracking()
+            .Where(type => type.Items.Any(item => !item.IsDeleted))
+            .OrderBy(type => type.Name)
+            .ThenBy(type => type.Id)
+            .ToListAsync();
         EquipmentItems = await db.EquipmentItems
             .AsNoTracking()
             .Include(item => item.EquipmentType)
@@ -425,6 +444,7 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
         public int ExerciseCount { get; set; } = 6;
         public List<int>? SelectedFocusGroupIds { get; set; }
         public List<int>? SelectedGeneralGroupIds { get; set; }
+        public List<int>? SelectedEquipmentTypeIds { get; set; }
     }
 
     public sealed class ActiveExerciseInput
@@ -441,6 +461,7 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
     public sealed class WorkoutDraft
     {
         public List<int> SelectedFocusGroupIds { get; set; } = [];
+        public List<int>? SelectedEquipmentTypeIds { get; set; }
         public int ExerciseCount { get; set; } = 6;
         public List<WorkoutExerciseRow> Exercises { get; set; } = [];
     }
