@@ -414,6 +414,37 @@ else
                             }
                         </div>
                     </fieldset>
+                    <fieldset class="mt-4">
+                        <legend class="fs-6">Materials</legend>
+                        @if (Model.EquipmentTypes.Count == 0)
+                        {
+                            <p class="text-muted small mb-0">No active material types configured. Exercises requiring no materials will be included.</p>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap gap-3">
+                                @foreach (var materialType in Model.EquipmentTypes)
+                                {
+                                    <div class="form-check">
+                                        <input class="form-check-input material-type-checkbox"
+                                               type="checkbox"
+                                               name="Input.SelectedEquipmentTypeIds"
+                                               value="@materialType.Id"
+                                               id="material-@materialType.Id"
+                                               checked />
+                                        <label class="form-check-label" for="material-@materialType.Id">@materialType.Name</label>
+                                    </div>
+                                }
+                                <div class="form-check">
+                                    <input class="form-check-input material-type-all-checkbox"
+                                           type="checkbox"
+                                           id="material-all"
+                                           checked />
+                                    <label class="form-check-label" for="material-all">All</label>
+                                </div>
+                            </div>
+                        }
+                    </fieldset>
                     <div class="mt-4">
                         <label asp-for="Input.ExerciseCount" class="form-label">Exercises</label>
                         <input asp-for="Input.ExerciseCount" class="form-control" type="number" min="1" max="50" />
@@ -489,6 +520,29 @@ else
                                 .map(item => item.id);
                             general.checked = siblingIds.every(id => document.getElementById(id).checked);
                             syncAllCheckbox();
+                        });
+                    });
+
+                    const materialCheckboxes = [...document.querySelectorAll('.material-type-checkbox')];
+                    const materialAllCheckbox = document.querySelector('.material-type-all-checkbox');
+
+                    const syncMaterialAllCheckbox = () => {
+                        if (!materialAllCheckbox) return;
+                        materialAllCheckbox.checked =
+                            materialCheckboxes.length > 0 &&
+                            materialCheckboxes.every(material => material.checked);
+                    };
+
+                    materialAllCheckbox?.addEventListener('change', () => {
+                        materialCheckboxes.forEach(material => {
+                            material.checked = materialAllCheckbox.checked;
+                        });
+                        syncMaterialAllCheckbox();
+                    });
+
+                    materialCheckboxes.forEach(material => {
+                        material.addEventListener('change', () => {
+                            syncMaterialAllCheckbox();
                         });
                     });
 

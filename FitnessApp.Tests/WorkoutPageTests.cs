@@ -401,6 +401,163 @@ public class WorkoutPageTests
             link.LoadDescriptionAtLog == "Purple");
     }
 
+    [Fact]
+    public void Workout_setup_renders_materials_filter_between_focus_groups_and_exercise_count()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "FitnessApp.csproj")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var markup = File.ReadAllText(Path.Combine(directory.FullName, "Pages", "Workout.cshtml"));
+
+        var focusIndex = markup.IndexOf("<legend class=\"fs-6\">Focus groups</legend>", StringComparison.Ordinal);
+        var materialsIndex = markup.IndexOf("<legend class=\"fs-6\">Materials</legend>", StringComparison.Ordinal);
+        var countIndex = markup.IndexOf("asp-for=\"Input.ExerciseCount\"", StringComparison.Ordinal);
+
+        Assert.True(focusIndex >= 0);
+        Assert.True(materialsIndex > focusIndex);
+        Assert.True(countIndex > materialsIndex);
+        Assert.Contains("material-type-checkbox", markup);
+        Assert.Contains("material-type-all-checkbox", markup);
+        Assert.Contains("id=\"material-all\"", markup);
+        Assert.Contains("name=\"Input.SelectedEquipmentTypeIds\"", markup);
+        Assert.Contains("syncMaterialAllCheckbox", markup);
+    }
+
+    [Fact]
+    public async Task OnGet_loads_active_equipment_types_alphabetically()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var kettlebell = new EquipmentType { Name = "Kettlebell" };
+        var band = new EquipmentType { Name = "Elastic Band" };
+        var deletedOnly = new EquipmentType { Name = "Barbell" };
+        context.EquipmentTypes.AddRange(kettlebell, band, deletedOnly);
+        context.EquipmentItems.AddRange(
+            new EquipmentItem
+            {
+                EquipmentType = kettlebell,
+                WeightValue = 16,
+                WeightUnit = WeightUnit.Kilograms
+            },
+            new EquipmentItem
+            {
+                EquipmentType = band,
+                BandColor = "Green"
+            },
+            new EquipmentItem
+            {
+                EquipmentType = deletedOnly,
+                WeightValue = 20,
+                WeightUnit = WeightUnit.Kilograms,
+                IsDeleted = true
+            });
+        await context.SaveChangesAsync();
+
+        var httpContext = new DefaultHttpContext { Session = new MemorySession() };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnGetAsync();
+
+        Assert.Equal(["Elastic Band", "Kettlebell"], page.EquipmentTypes.Select(type => type.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task OnPostGenerate_and_OnPostRegenerate_filter_by_selected_equipment_types()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var muscle = new MuscleGroup { Name = "Upper" };
+        var focus = new FocusMuscleGroup { Name = "Back", MuscleGroup = muscle };
+        var bandType = new EquipmentType { Name = "Elastic Band" };
+        var dumbbellType = new EquipmentType { Name = "Dumbbell" };
+        var greenBand = new EquipmentItem { EquipmentType = bandType, BandColor = "Green" };
+        var dumbbell = new EquipmentItem
+        {
+            EquipmentType = dumbbellType,
+            WeightValue = 10,
+            WeightUnit = WeightUnit.Pounds
+        };
+
+        var bodyweight = new Exercise { Name = "Inverted Row", FocusMuscleGroup = focus };
+        var bandRow = new Exercise { Name = "Band Row", FocusMuscleGroup = focus };
+        bandRow.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = greenBand });
+        var dumbbellRow = new Exercise { Name = "Dumbbell Row", FocusMuscleGroup = focus };
+        dumbbellRow.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = dumbbell });
+
+        context.AddRange(muscle, focus, bandType, dumbbellType, greenBand, dumbbell, bodyweight, bandRow, dumbbellRow);
+        await context.SaveChangesAsync();
+
+        var session = new MemorySession();
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(1)))
+        {
+            Input = new WorkoutModel.WorkoutInput
+            {
+                ExerciseCount = 6,
+                SelectedFocusGroupIds = [focus.Id],
+                SelectedEquipmentTypeIds = [bandType.Id]
+            },
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        var generateResult = await page.OnPostGenerateAsync();
+        Assert.IsType<RedirectToPageResult>(generateResult);
+
+        var draftJson = session.TryGetValue("Workout.Draft", out var draftBytes)
+            ? System.Text.Encoding.UTF8.GetString(draftBytes)
+            : null;
+        Assert.NotNull(draftJson);
+        var draft = JsonSerializer.Deserialize<WorkoutModel.WorkoutDraft>(draftJson);
+        Assert.NotNull(draft);
+        Assert.Equal([bandType.Id], draft.SelectedEquipmentTypeIds);
+        Assert.Equal(2, draft.Exercises.Count);
+        Assert.DoesNotContain(draft.Exercises, row => row.Name == "Dumbbell Row");
+
+        var regenerateResult = await page.OnPostRegenerateAsync();
+        Assert.IsType<RedirectToPageResult>(regenerateResult);
+        Assert.True(session.TryGetValue("Workout.Draft", out var regeneratedBytes));
+        var regeneratedDraft = JsonSerializer.Deserialize<WorkoutModel.WorkoutDraft>(
+            System.Text.Encoding.UTF8.GetString(regeneratedBytes));
+        Assert.NotNull(regeneratedDraft);
+        Assert.Equal(2, regeneratedDraft.Exercises.Count);
+        Assert.DoesNotContain(regeneratedDraft.Exercises, row => row.Name == "Dumbbell Row");
+
+        page.Input = new WorkoutModel.WorkoutInput
+        {
+            ExerciseCount = 6,
+            SelectedFocusGroupIds = [focus.Id],
+            SelectedEquipmentTypeIds = null
+        };
+        await page.OnPostGenerateAsync();
+        Assert.True(session.TryGetValue("Workout.Draft", out var noMaterialBytes));
+        var noMaterialDraft = JsonSerializer.Deserialize<WorkoutModel.WorkoutDraft>(
+            System.Text.Encoding.UTF8.GetString(noMaterialBytes));
+        Assert.NotNull(noMaterialDraft);
+        Assert.Single(noMaterialDraft.Exercises);
+        Assert.Equal("Inverted Row", noMaterialDraft.Exercises[0].Name);
+    }
+
     private sealed class MemorySession : ISession
     {
         private readonly Dictionary<string, byte[]> values = [];
