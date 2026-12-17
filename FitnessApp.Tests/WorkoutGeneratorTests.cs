@@ -264,6 +264,28 @@ public class WorkoutGeneratorTests
         Assert.Equal(bodyweight.Id, noMaterials[0].Id);
     }
 
+    [Fact]
+    public void Generate_excludes_already_selected_exercise_ids()
+    {
+        var group = new MuscleGroup { Id = 1, Name = "Arms" };
+        var focus = new FocusMuscleGroup { Id = 10, Name = "Biceps", MuscleGroupId = 1, MuscleGroup = group };
+        var first = CreateExercise(1, focus, "Curl 1", 0, null);
+        var second = CreateExercise(2, focus, "Curl 2", 0, null);
+        var third = CreateExercise(3, focus, "Curl 3", 0, null);
+        var generator = new WorkoutGenerator(new Random(7));
+
+        var result = generator.Generate(
+            [first, second, third],
+            [focus],
+            [focus.Id],
+            5,
+            new DateTime(2026, 4, 15, 12, 0, 0, DateTimeKind.Utc),
+            excludedExerciseIds: new HashSet<int> { first.Id, third.Id });
+
+        Assert.Single(result);
+        Assert.Equal(second.Id, result[0].Id);
+    }
+
     private static Exercise CreateExercise(
         int id,
         FocusMuscleGroup focus,

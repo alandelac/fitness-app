@@ -30,6 +30,9 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
     [BindProperty]
     public List<ActiveExerciseInput> ActiveExercises { get; set; } = [];
 
+    [BindProperty]
+    public int AddExerciseCount { get; set; } = 1;
+
     public async Task OnGetAsync()
     {
         await LoadPageAsync();
@@ -177,6 +180,8 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
 
         var active = new ActiveWorkout
         {
+            SelectedFocusGroupIds = draft.SelectedFocusGroupIds.ToList(),
+            SelectedEquipmentTypeIds = draft.SelectedEquipmentTypeIds?.ToList(),
             Rows = draft.Exercises.Select(row => new ActiveExerciseRow
             {
                 ExerciseId = row.ExerciseId,
@@ -199,6 +204,139 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
         SetSession(ActiveSessionKey, active);
         HttpContext.Session.Remove(DraftSessionKey);
         return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostAddExercisesAsync()
+    {
+        var active = GetSession<ActiveWorkout>(ActiveSessionKey);
+        if (active is null)
+        {
+            TempData["WorkoutStatus"] =
+                "The active workout is no longer available. It may have expired or been restarted.";
+            return RedirectToPage();
+        }
+
+        SyncActiveExerciseInputs(active);
+
+        if (AddExerciseCount < 1)
+        {
+            SetSession(ActiveSessionKey, active);
+            TempData["WorkoutStatus"] = "Enter at least 1 exercise to add.";
+            return RedirectToPage();
+        }
+
+        var countToAdd = Math.Min(AddExerciseCount, 50);
+        if (active.SelectedFocusGroupIds.Count == 0)
+        {
+            SetSession(ActiveSessionKey, active);
+            TempData["WorkoutStatus"] = "No more exercises are available for the current session.";
+            return RedirectToPage();
+        }
+
+        var exercises = await db.Exercises
+            .AsNoTracking()
+            .Include(exercise => exercise.FocusMuscleGroup)
+            .Include(exercise => exercise.RequiredEquipment)
+            .ThenInclude(link => link.EquipmentItem)
+            .ThenInclude(item => item.EquipmentType)
+            .Where(exercise => !exercise.IsDeleted)
+            .ToListAsync();
+        var focusGroups = await db.FocusMuscleGroups
+            .AsNoTracking()
+            .Where(group => !group.IsDeleted)
+            .ToListAsync();
+
+        var existingIds = active.Rows.Select(row => row.ExerciseId).ToHashSet();
+        var generated = workoutGenerator.Generate(
+            exercises,
+            focusGroups,
+            active.SelectedFocusGroupIds,
+            countToAdd,
+            DateTime.UtcNow,
+            active.SelectedEquipmentTypeIds,
+            existingIds);
+
+        foreach (var exercise in generated)
+        {
+            var equipmentIds = exercise.RequiredEquipment.Select(link => link.EquipmentItemId).ToList();
+            active.Rows.Add(new ActiveExerciseRow
+            {
+                ExerciseId = exercise.Id,
+                Name = exercise.Name,
+                Description = exercise.Description,
+                FocusName = exercise.FocusMuscleGroup.Name,
+                MediaType = exercise.MediaType?.ToString(),
+                MediaRelativePath = exercise.MediaRelativePath,
+                MediaYouTubeVideoId = exercise.MediaYouTubeVideoId,
+                TargetSetCount = exercise.TargetSetCount,
+                TargetReps = exercise.TargetReps,
+                TargetDurationSeconds = exercise.TargetDurationSeconds,
+                LikeRating = exercise.LikeRating,
+                OriginalLikeRating = exercise.LikeRating,
+                EquipmentItemIds = equipmentIds,
+                OriginalEquipmentItemIds = equipmentIds.ToList()
+            });
+        }
+
+        SetSession(ActiveSessionKey, active);
+
+        if (generated.Count == 0)
+        {
+            TempData["WorkoutStatus"] = "No more exercises are available for the current session.";
+        }
+        else if (generated.Count < countToAdd)
+        {
+            TempData["WorkoutStatus"] =
+                $"Added {generated.Count} exercise(s). No more exercises are available for the current session.";
+        }
+        else
+        {
+            TempData["WorkoutStatus"] = $"Added {generated.Count} exercise(s) to the workout.";
+        }
+
+        return RedirectToPage();
+    }
+
+    private void SyncActiveExerciseInputs(ActiveWorkout active)
+    {
+        if (ActiveExercises.Count == 0)
+        {
+            return;
+        }
+
+        var submitted = ActiveExercises
+            .GroupBy(row => row.ExerciseId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        foreach (var row in active.Rows)
+        {
+            if (!submitted.TryGetValue(row.ExerciseId, out var input))
+            {
+                continue;
+            }
+
+            row.Done = input.Done;
+            if (input.TargetSetCount is >= 1)
+            {
+                row.TargetSetCount = input.TargetSetCount;
+            }
+            if (input.TargetReps is >= 1)
+            {
+                row.TargetReps = input.TargetReps;
+            }
+            if (input.TargetDurationSeconds is >= 1)
+            {
+                row.TargetDurationSeconds = input.TargetDurationSeconds;
+            }
+            if (input.LikeRating is >= 1 and <= 5)
+            {
+                row.LikeRating = input.LikeRating.Value;
+            }
+            if (input.EquipmentItemIds is not null)
+            {
+                row.EquipmentItemIds = input.EquipmentItemIds.Distinct().ToList();
+            }
+        }
     }
 
     public async Task<IActionResult> OnPostEndAsync()
@@ -484,12 +622,15 @@ public class WorkoutModel(FitnessDbContext db, WorkoutGenerator workoutGenerator
 
     public sealed class ActiveWorkout
     {
+        public List<int> SelectedFocusGroupIds { get; set; } = [];
+        public List<int>? SelectedEquipmentTypeIds { get; set; }
         public List<ActiveExerciseRow> Rows { get; set; } = [];
     }
 
     public sealed class ActiveExerciseRow
     {
         public int ExerciseId { get; set; }
+        public bool Done { get; set; }
         public string Name { get; set; } = "";
         public string? Description { get; set; }
         public string FocusName { get; set; } = "";

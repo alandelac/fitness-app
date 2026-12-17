@@ -17,12 +17,14 @@ public class WorkoutGenerator
         IReadOnlyList<int> selectedFocusGroupIds,
         int exerciseCount,
         DateTime nowUtc,
-        IReadOnlyList<int>? selectedEquipmentTypeIds = null)
+        IReadOnlyList<int>? selectedEquipmentTypeIds = null,
+        IReadOnlySet<int>? excludedExerciseIds = null)
     {
         var today = nowUtc.Date;
         var selectedEquipmentTypes = selectedEquipmentTypeIds?.ToHashSet();
         var eligible = exercises
             .Where(exercise => !exercise.IsDeleted)
+            .Where(exercise => excludedExerciseIds is null || !excludedExerciseIds.Contains(exercise.Id))
             .Where(exercise => exercise.LastPerformedAtUtc is null ||
                 exercise.LastPerformedAtUtc.Value.ToUniversalTime().Date != today)
             .Where(exercise => MatchesSelectedEquipmentTypes(exercise, selectedEquipmentTypes))
