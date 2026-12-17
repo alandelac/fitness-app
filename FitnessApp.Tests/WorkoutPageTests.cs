@@ -558,6 +558,131 @@ public class WorkoutPageTests
         Assert.Equal("Inverted Row", noMaterialDraft.Exercises[0].Name);
     }
 
+    [Fact]
+    public void Workout_view_renders_add_to_workout_controls_after_exercises_table()
+    {
+        var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Pages", "Workout.cshtml"));
+        var markup = File.ReadAllText(path);
+
+        var tableBodyEndIndex = markup.IndexOf("</tbody>", StringComparison.Ordinal);
+        var countInputIndex = markup.IndexOf("id=\"addExerciseCountInput\"", StringComparison.Ordinal);
+        var addButtonIndex = markup.IndexOf("id=\"addExercisesToWorkout\"", StringComparison.Ordinal);
+
+        Assert.True(tableBodyEndIndex >= 0);
+        Assert.True(countInputIndex > tableBodyEndIndex);
+        Assert.True(addButtonIndex > countInputIndex);
+        Assert.Contains("name=\"AddExerciseCount\"", markup);
+        Assert.Contains("asp-page-handler=\"AddExercises\"", markup);
+        Assert.Contains("Add to workout", markup);
+        Assert.Contains("checked=\"@row.Done\"", markup);
+        Assert.Contains("addExercisesButton?.click()", markup);
+    }
+
+    [Fact]
+    public async Task OnPostAddExercises_appends_matching_exercises_without_duplicates_and_preserves_edits()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<FitnessDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var context = new FitnessDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        var arms = new MuscleGroup { Name = "Arms" };
+        var biceps = new FocusMuscleGroup { Name = "Biceps", MuscleGroup = arms };
+        var triceps = new FocusMuscleGroup { Name = "Triceps", MuscleGroup = arms };
+
+        var dumbbellType = new EquipmentType { Name = "Dumbbell" };
+        var bandType = new EquipmentType { Name = "Elastic Band" };
+        var dumbbell = new EquipmentItem
+        {
+            EquipmentType = dumbbellType,
+            WeightValue = 15,
+            WeightUnit = WeightUnit.Pounds
+        };
+        var band = new EquipmentItem { EquipmentType = bandType, BandColor = "Red" };
+
+        var dbCurl = new Exercise { Name = "Dumbbell Curl", FocusMuscleGroup = biceps, TargetSetCount = 3, TargetReps = 12 };
+        dbCurl.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = dumbbell });
+        var hammerCurl = new Exercise { Name = "Hammer Curl", FocusMuscleGroup = biceps, TargetSetCount = 3, TargetReps = 10 };
+        hammerCurl.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = dumbbell });
+        var bodyweightCurl = new Exercise { Name = "Isometric Hold", FocusMuscleGroup = biceps, TargetSetCount = 2, TargetDurationSeconds = 30 };
+        var bandCurl = new Exercise { Name = "Band Curl", FocusMuscleGroup = biceps };
+        bandCurl.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = band });
+        var tricepExt = new Exercise { Name = "Tricep Extension", FocusMuscleGroup = triceps };
+        tricepExt.RequiredEquipment.Add(new ExerciseEquipment { EquipmentItem = dumbbell });
+
+        context.AddRange(arms, biceps, triceps, dumbbellType, bandType, dumbbell, band,
+            dbCurl, hammerCurl, bodyweightCurl, bandCurl, tricepExt);
+        await context.SaveChangesAsync();
+
+        var session = new MemorySession();
+        var httpContext = new DefaultHttpContext { Session = session };
+        var page = new WorkoutModel(context, new WorkoutGenerator(new Random(2)))
+        {
+            Input = new WorkoutModel.WorkoutInput
+            {
+                ExerciseCount = 1,
+                SelectedFocusGroupIds = [biceps.Id],
+                SelectedEquipmentTypeIds = [dumbbellType.Id]
+            },
+            TempData = new TempDataDictionary(httpContext, new MemoryTempDataProvider()),
+            PageContext = new PageContext { HttpContext = httpContext }
+        };
+
+        await page.OnPostGenerateAsync();
+        await page.OnPostAcceptAsync();
+
+        var initialJson = System.Text.Encoding.UTF8.GetString(session.TryGetValue("Workout.Active", out var initialBytes) ? initialBytes : []);
+        var initialActive = JsonSerializer.Deserialize<WorkoutModel.ActiveWorkout>(initialJson)!;
+        Assert.Single(initialActive.Rows);
+        var firstId = initialActive.Rows[0].ExerciseId;
+
+        page.ActiveExercises =
+        [
+            new WorkoutModel.ActiveExerciseInput
+            {
+                ExerciseId = firstId,
+                Done = true,
+                TargetSetCount = 4,
+                TargetReps = 15,
+                LikeRating = 5
+            }
+        ];
+        page.AddExerciseCount = 2;
+
+        var result = await page.OnPostAddExercisesAsync();
+        Assert.IsType<RedirectToPageResult>(result);
+
+        Assert.True(session.TryGetValue("Workout.Active", out var updatedBytes));
+        var updatedActive = JsonSerializer.Deserialize<WorkoutModel.ActiveWorkout>(
+            System.Text.Encoding.UTF8.GetString(updatedBytes));
+        Assert.NotNull(updatedActive);
+        Assert.Equal(3, updatedActive.Rows.Count);
+        Assert.Equal(3, updatedActive.Rows.Select(row => row.ExerciseId).Distinct().Count());
+        Assert.All(updatedActive.Rows, row => Assert.Equal("Biceps", row.FocusName));
+        Assert.DoesNotContain(updatedActive.Rows, row => row.Name == "Band Curl" || row.Name == "Tricep Extension");
+
+        var preservedFirst = updatedActive.Rows.Single(row => row.ExerciseId == firstId);
+        Assert.True(preservedFirst.Done);
+        Assert.Equal(4, preservedFirst.TargetSetCount);
+        Assert.Equal(15, preservedFirst.TargetReps);
+        Assert.Equal(5, preservedFirst.LikeRating);
+
+        // Requesting another exercise when the filtered pool is exhausted
+        page.ActiveExercises = [];
+        page.AddExerciseCount = 1;
+        await page.OnPostAddExercisesAsync();
+
+        Assert.Equal("No more exercises are available for the current session.", page.TempData["WorkoutStatus"]);
+        Assert.True(session.TryGetValue("Workout.Active", out var finalBytes));
+        var finalActive = JsonSerializer.Deserialize<WorkoutModel.ActiveWorkout>(
+            System.Text.Encoding.UTF8.GetString(finalBytes));
+        Assert.NotNull(finalActive);
+        Assert.Equal(3, finalActive.Rows.Count);
+    }
+
     private sealed class MemorySession : ISession
     {
         private readonly Dictionary<string, byte[]> values = [];
