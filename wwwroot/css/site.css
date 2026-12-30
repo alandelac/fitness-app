@@ -104,3 +104,46 @@ body {
 .daily-chart-bar-zero {
   fill: #dee2e6;
 }
+
+.focus-pie-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+@media (min-width: 576px) {
+  .focus-pie-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.focus-pie-chart {
+  flex: 0 0 200px;
+  width: 200px;
+  max-width: 100%;
+}
+
+.focus-pie-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.focus-pie-slice {
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  transition: opacity 0.15s ease-in-out;
+}
+
+.focus-pie-slice:hover {
+  opacity: 0.85;
+}
+
+.focus-pie-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}

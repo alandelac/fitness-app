@@ -1,4 +1,5 @@
 @page
+@using System.Globalization
 @model StatisticsModel
 @{
     ViewData["Title"] = "Statistics";
@@ -147,21 +148,54 @@
                 <h2 class="h5 mb-0" id="focus-heading">Focus groups</h2>
             </div>
             <div class="card-body">
-                @if (Model.FocusGroupDistribution.Count == 0)
+                @if (Model.FocusGroupSlices.Count == 0)
                 {
                     <p class="text-muted mb-0">No focus group activity yet.</p>
                 }
                 else
                 {
-                    <ul class="list-group list-group-flush">
-                        @foreach (var group in Model.FocusGroupDistribution)
-                        {
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <span>@group.Name</span>
-                                <span class="badge bg-secondary rounded-pill">@group.Count</span>
-                            </li>
-                        }
-                    </ul>
+                    <div class="focus-pie-layout">
+                        <div class="focus-pie-chart">
+                            <svg viewBox="0 0 200 200"
+                                 class="focus-pie-svg"
+                                 role="img"
+                                 aria-label="Pie chart showing the percentage of completed exercises for each focus muscle group">
+                                @foreach (var slice in Model.FocusGroupSlices)
+                                {
+                                    var percentText = slice.Percentage.ToString("0.#", CultureInfo.InvariantCulture);
+                                    var label = $"{slice.Name}: {slice.Count} {(slice.Count == 1 ? "exercise" : "exercises")} ({percentText}%)";
+                                    if (slice.IsFullCircle)
+                                    {
+                                        <circle cx="100" cy="100" r="90" fill="@slice.Color" class="focus-pie-slice">
+                                            <title>@label</title>
+                                        </circle>
+                                    }
+                                    else
+                                    {
+                                        <path d="@slice.PathData" fill="@slice.Color" class="focus-pie-slice">
+                                            <title>@label</title>
+                                        </path>
+                                    }
+                                }
+                            </svg>
+                        </div>
+                        <ul class="list-group list-group-flush flex-grow-1 mb-0">
+                            @foreach (var slice in Model.FocusGroupSlices)
+                            {
+                                var percentText = slice.Percentage.ToString("0.#", CultureInfo.InvariantCulture);
+                                <li class="list-group-item d-flex justify-content-between align-items-center px-0 gap-2">
+                                    <span class="d-flex align-items-center gap-2 min-w-0">
+                                        <span class="focus-pie-swatch flex-shrink-0" style="background-color: @slice.Color;" aria-hidden="true"></span>
+                                        <span class="text-truncate">@slice.Name</span>
+                                    </span>
+                                    <span class="text-nowrap small">
+                                        <span class="fw-semibold">@percentText%</span>
+                                        <span class="text-muted ms-1">(@slice.Count)</span>
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
                 }
             </div>
         </div>
